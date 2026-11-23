@@ -1,0 +1,96 @@
+"""Platform configuration.
+
+All provider keys here are PLATFORM-level (the HireCheck operator's). End users never supply
+AI or search keys. Every provider key is optional: the app starts and works with all of them blank.
+"""
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(str(BACKEND_DIR.parent / ".env"), str(BACKEND_DIR / ".env")),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # --- core ---
+    app_env: str = "development"
+    app_host: str = "127.0.0.1"
+    app_port: int = 8000
+    frontend_origin: str = "http://127.0.0.1:3000"
+    app_secret_key: str = "dev-only-change-me"
+    # Fernet key (urlsafe base64, 32 bytes). Generated and persisted locally if blank in development.
+    app_encryption_key: str = ""
+    database_url: str = f"sqlite:///{(BACKEND_DIR / 'data' / 'hirecheck.db').as_posix()}"
+    upload_dir: str = str(BACKEND_DIR / "storage" / "uploads")
+    generated_dir: str = str(BACKEND_DIR / "storage" / "generated")
+    temp_dir: str = str(BACKEND_DIR / "storage" / "temp")
+    max_upload_mb: int = 12
+    session_days: int = 14
+    cookie_secure: bool = False
+
+    # --- LLM providers (platform keys; all optional) ---
+    llm_provider_order: str = "ollama,gemini,groq,openrouter"
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = ""
+    groq_api_key: str = ""
+    groq_model: str = ""
+    openrouter_api_key: str = ""
+    openrouter_model: str = ""
+    llm_timeout_seconds: float = 30.0
+    # Platform-wide switch. A user must ALSO grant per-category consent before profile data goes to a cloud model.
+    allow_cloud_ai_for_personal_data: bool = False
+
+    # --- search providers (platform keys; optional) ---
+    search_provider_order: str = "tavily,brave"
+    tavily_api_key: str = ""
+    brave_search_api_key: str = ""
+    search_cache_seconds: int = 900
+
+    # --- Google OAuth (Gmail connect, per user) ---
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = "http://127.0.0.1:3000/api/v1/outreach/google/callback"
+
+    # --- limits ---
+    max_agent_opportunities: int = 10
+    max_emails_per_day: int = 5
+    require_approval_to_send: bool = True
+    require_approval_to_submit: bool = True
+    verify_rate_per_minute: int = 20
+
+    # --- fetch safety ---
+    fetch_timeout_seconds: float = 10.0
+    fetch_max_bytes: int = 1_500_000
+    fetch_max_redirects: int = 4
+
+    @property
+    def is_dev(self) -> bool:
+        return self.app_env == "development"
+
+    @property
+    def llm_order(self) -> list[str]:
+        return [p.strip() for p in self.llm_provider_order.split(",") if p.strip()]
+
+    @property
+    def search_order(self) -> list[str]:
+        return [p.strip() for p in self.search_provider_order.split(",") if p.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+def reset_settings_cache() -> None:
+    get_settings.cache_clear()
