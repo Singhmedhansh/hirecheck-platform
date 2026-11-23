@@ -107,4 +107,77 @@ scripts/   setup / start for PowerShell and bash
 docs/      guides and notes
 ```
 
-HireCheck is a college project (RVCE, Applied Design Thinking Lab) and a prototype. It is built for local use and is **not** hardened for public hosting; see the deployment checklist in the security document before exposing it.
+---
+
+## Handoff
+
+Everything a new maintainer needs to pick this up. Verified status and known gaps live in [BUILD_STATUS.md](BUILD_STATUS.md).
+
+### Status
+
+| Area | State |
+|---|---|
+| Backend tests | 248 passing (`pytest`) |
+| Frontend tests | 44 passing (Vitest) |
+| End-to-end | 8 passing (Playwright: signup, onboarding, verify, resume, email approval, agent, hand-off, tracker, cross-account isolation) |
+| Typecheck / lint / build | clean / clean / 15 routes |
+| Live external providers | **not yet exercised**: Gemini, Groq, OpenRouter, Ollama, Tavily, Brave, Greenhouse/Lever, Gmail, SMTP are tested against mocks only |
+
+### How the system fits together
+
+```
+Browser ──> Next.js (port 3000) ──/api/v1/* rewrite──> FastAPI (port 8000) ──> SQLite (backend/data/hirecheck.db)
+                                                              ^
+                                       Worker (python -m app.worker) claims agent tasks from the same database
+```
+
+- The browser only talks to the Next.js origin. `frontend/next.config.ts` rewrites `/api/v1/*` to the backend URL in the **`API_URL`** environment variable, so the session cookie is first-party. The default is `http://127.0.0.1:8000`.
+- The backend and the worker are **two processes sharing one SQLite file**. Run exactly one worker. Tasks are claimed atomically and recovered after a stale heartbeat.
+- Every user-owned table carries `user_id` with cascade delete. Ownership is enforced in `backend/app/api/deps.py` (`owned()` returns 404 for another user's id). A test probes every endpoint with a second account.
+- Mutating requests need the header `X-Requested-With: hirecheck` and an allowed `Origin` (`FRONTEND_ORIGIN`). The frontend client in `frontend/lib/api.ts` adds the header.
+
+### Rules the code is built around (do not weaken these)
+
+1. **Credibility is not match.** The opportunity score (with its coverage) and the candidate match are separate things and are shown separately.
+2. **Unknown is not fail.** A check that could not be completed never lowers the score as a failure. With fewer than 3 completed checks, or too little weight known, the result is "Insufficient evidence" with no score.
+3. **The score is not a probability.** Never describe it as "X% genuine".
+4. **Facts only.** Resume and cover-letter text may only use facts the user confirmed. The guard is `new_claims()` in `backend/app/services/resume/tailor.py`.
+5. **Nothing external happens without approval.** Sending email and submitting applications go through `execute_approval`; the automation gate is re-checked at execution time. `mailto:` is always recorded as "draft opened, not sent". A hand-off to an employer site is never shown as "submitted".
+6. **AI and search keys are platform keys.** They live only in the server `.env`. Users are never asked for them. Personal data goes to a cloud model only when `ALLOW_CLOUD_AI_FOR_PERSONAL_DATA` is on **and** the user opted in for that category.
+7. **No passwords for mail.** Gmail is per-user OAuth. SMTP uses an app password, stored encrypted and never returned by the API.
+8. **Safe fetching.** All outbound page fetches go through `backend/app/services/intake/safe_fetch.py` (public IPs only, validated redirects, size and type caps). LinkedIn and Indeed are never fetched.
+
+### Where to start reading
+
+| To change | Look at |
+|---|---|
+| Verification checks and scoring | `backend/app/services/verification/engine.py`, `domain.py`, `backend/app/rules/risk_rules.py` |
+| Candidate match | `backend/app/services/matching/` |
+| Resume / cover letter | `backend/app/services/resume/` |
+| Email drafts and sending | `backend/app/services/outreach/` |
+| The agent and approval queue | `backend/app/services/agent/pipeline.py`, `backend/app/api/v1/agent.py` |
+| AI provider order, retry, fallback | `backend/app/providers/llm/` |
+| Database schema | `backend/app/models/` and `backend/alembic/versions/` (add a migration for every model change; `alembic check` should report no drift) |
+| Pages and data hooks | `frontend/app/`, `frontend/lib/hooks.ts` |
+
+### First things to do
+
+1. **Add your keys** to `.env`: `GEMINI_API_KEY` and `GEMINI_MODEL`, then `GROQ_API_KEY` and `GROQ_MODEL`. Restart the API and worker, open Settings, and confirm both providers show as configured.
+2. **Run the smoke checks** in [docs/API_INTEGRATIONS.md](docs/API_INTEGRATIONS.md): verify one real listing, import one real resume, run the agent once.
+3. **Optional:** install Tesseract for screenshot uploads; set `TAVILY_API_KEY` or `BRAVE_SEARCH_API_KEY` to turn the reputation and employer-identity checks from *Unknown* into real results; add Google OAuth credentials for Gmail sending.
+
+### Known limitations
+
+- No email verification or password reset on sign-up, in-memory rate limits (single process), and no Google sign-in. Do not expose this to the public internet as is; follow the checklist in [docs/SECURITY_AND_PRIVACY.md](docs/SECURITY_AND_PRIVACY.md).
+- JavaScript-rendered career pages cannot be read, so they give *Unknown*, never *Fail*.
+- An interrupted agent run restarts from the beginning (items are de-duplicated).
+- Discovery runs inside the request, not as a polled background run.
+- The bash scripts have not been run (only the PowerShell ones were).
+
+### Deployment notes
+
+- **Backend and worker need a persistent disk.** SQLite lives in `backend/data/`. A host with an ephemeral filesystem (including serverless functions) loses every account on restart, and cannot run the worker.
+- **Frontend can go on Vercel.** Set `API_URL` to the public HTTPS URL of the backend. Set the backend's `FRONTEND_ORIGIN` to the Vercel URL, `COOKIE_SECURE=true`, `APP_ENV=production`, and a real `APP_ENCRYPTION_KEY` (required outside development).
+- Never commit `.env`. It is git-ignored; `.env.example` lists every key.
+
+HireCheck is a college project (RVCE, Applied Design Thinking Lab) and a prototype.
