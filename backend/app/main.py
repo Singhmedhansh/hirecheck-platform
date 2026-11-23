@@ -25,7 +25,22 @@ async def lifespan(_: FastAPI):
     from .tasks.queue import recover_interrupted
 
     recover_interrupted()
-    yield
+    stop = task = None
+    if get_settings().run_worker_in_process:
+        # Single-process hosting (e.g. a free web service with no separate worker). Use ONE instance only.
+        import asyncio
+
+        from .worker import _fail_orphaned_runs, run_loop
+
+        _fail_orphaned_runs()
+        stop = asyncio.Event()
+        task = asyncio.create_task(run_loop(stop))
+    try:
+        yield
+    finally:
+        if stop is not None and task is not None:
+            stop.set()
+            await task
 
 
 def create_app() -> FastAPI:

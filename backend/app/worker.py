@@ -53,6 +53,19 @@ def _fail_orphaned_runs() -> None:
                 r.status, r.error, r.completed_at = "FAILED", "The worker stopped while this run was in progress. Nothing was sent. Start a new run.", utcnow()
 
 
+async def run_loop(stop: asyncio.Event) -> None:
+    """Claim and run tasks until `stop` is set. Shared by the standalone worker and the in-process mode."""
+    log.info("HireCheck worker started (id %s)", queue.WORKER_ID)
+    while not stop.is_set():
+        did = await process_one()
+        if not did:
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=1.5)
+            except asyncio.TimeoutError:
+                pass
+    log.info("Worker stopped")
+
+
 async def main() -> None:
     configure_logging()
     get_engine()
@@ -65,15 +78,7 @@ async def main() -> None:
             loop.add_signal_handler(sig, stop.set)
         except NotImplementedError:  # Windows
             signal.signal(sig, lambda *_: stop.set())
-    log.info("HireCheck worker started (id %s)", queue.WORKER_ID)
-    while not stop.is_set():
-        did = await process_one()
-        if not did:
-            try:
-                await asyncio.wait_for(stop.wait(), timeout=1.5)
-            except asyncio.TimeoutError:
-                pass
-    log.info("Worker stopped")
+    await run_loop(stop)
 
 
 if __name__ == "__main__":

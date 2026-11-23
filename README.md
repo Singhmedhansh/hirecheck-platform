@@ -177,7 +177,9 @@ Browser ──> Next.js (port 3000) ──/api/v1/* rewrite──> FastAPI (port
 ### Deployment notes
 
 - **Backend and worker need a persistent disk.** SQLite lives in `backend/data/`. A host with an ephemeral filesystem (including serverless functions) loses every account on restart, and cannot run the worker.
-- **Frontend can go on Vercel.** Set `API_URL` to the public HTTPS URL of the backend. Set the backend's `FRONTEND_ORIGIN` to the Vercel URL, `COOKIE_SECURE=true`, `APP_ENV=production`, and a real `APP_ENCRYPTION_KEY` (required outside development).
+- **Frontend can go on Vercel** (project root directory `frontend`). Set `API_URL` to the public HTTPS URL of the backend. Set the backend's `FRONTEND_ORIGIN` to the Vercel URL, `COOKIE_SECURE=true`, `APP_ENV=production`, and a real `APP_ENCRYPTION_KEY` (required outside development).
+- **Single-process mode.** `RUN_WORKER_IN_PROCESS=true` runs the agent worker inside the API process, for hosts with no separate worker. Use exactly one instance.
+- **The demo deployment** uses [render.yaml](render.yaml) on Render's **free** tier: no persistent disk, so the database resets on every restart or redeploy, and the service sleeps when idle (the first request after a sleep takes about a minute). It is a demo, not a place to keep real data. For real use, move to a paid instance with a disk (the comments in `render.yaml` show the settings).
 - Never commit `.env`. It is git-ignored; `.env.example` lists every key.
 
 HireCheck is a college project (RVCE, Applied Design Thinking Lab) and a prototype.

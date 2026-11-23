@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     max_upload_mb: int = 12
     session_days: int = 14
     cookie_secure: bool = False
+    # Run the background worker inside the API process instead of `python -m app.worker`.
+    # For single-instance hosts only; keep false locally and use the separate worker.
+    run_worker_in_process: bool = False
 
     # --- LLM providers (platform keys; all optional) ---
     llm_provider_order: str = "ollama,gemini,groq,openrouter"

@@ -393,3 +393,35 @@ def test_agent_respects_each_users_location_and_work_mode_preferences(user_clien
     run = start_and_finish(user_client)
     titles = [i["title"] for i in run["items"]]
     assert titles == ["Backend Engineer Intern at Acme Robotics"]  # the remote Lever role was not discovered for this user
+
+
+# ------------------------------- single-process hosting -------------------------------
+def test_in_process_worker_runs_the_agent_without_a_separate_worker(db_engine, world, monkeypatch):
+    """RUN_WORKER_IN_PROCESS=true lets a single web service (e.g. a free host) run agent tasks itself."""
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from app.core import config
+    from app.main import create_app
+    from tests.conftest import H, register
+
+    monkeypatch.setenv("RUN_WORKER_IN_PROCESS", "true")
+    config.reset_settings_cache()
+    try:
+        world["email_provider"] = FakeEmail()
+        with TestClient(create_app(), headers=H, base_url="http://127.0.0.1:3000") as c:
+            register(c)
+            agent_setup(c)
+            r = c.post("/api/v1/agent/runs", json={})
+            assert r.status_code == 201, r.text
+            run = {}
+            for _ in range(100):
+                run = c.get(f"/api/v1/agent/runs/{r.json()['id']}").json()
+                if run["status"] not in ("PENDING", "QUEUED", "RUNNING"):
+                    break
+                time.sleep(0.2)
+            assert run["status"] == "AWAITING_APPROVAL", run
+    finally:
+        monkeypatch.delenv("RUN_WORKER_IN_PROCESS", raising=False)
+        config.reset_settings_cache()

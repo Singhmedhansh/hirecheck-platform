@@ -1,0 +1,42 @@
+# Render Blueprint for the HireCheck API (the Next.js frontend is deployed separately, e.g. on Vercel).
+#
+# FREE-TIER DEMO SETUP: no persistent disk, so the SQLite database is wiped on every restart/redeploy and the
+# service sleeps after ~15 min idle. For real use, switch `plan` to a paid instance and add a disk, e.g.
+#   disk: { name: hirecheck-data, mountPath: /var/data, sizeGB: 1 }
+# and set DATABASE_URL=sqlite:////var/data/hirecheck.db, UPLOAD_DIR / GENERATED_DIR / TEMP_DIR under /var/data too.
+# Run exactly ONE instance (SQLite, single in-process worker).
+services:
+  - type: web
+    name: hirecheck-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: APP_ENV
+        value: production
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: RUN_WORKER_IN_PROCESS
+        value: "true"
+      # The Vercel URL of the frontend, e.g. https://hirecheck-platform.vercel.app (no trailing slash).
+      - key: FRONTEND_ORIGIN
+        sync: false
+      # Fernet key: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+      - key: APP_ENCRYPTION_KEY
+        sync: false
+      - key: APP_SECRET_KEY
+        generateValue: true
+      # Platform AI / search keys. Leave blank to run on the built-in rules and templates.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        sync: false
