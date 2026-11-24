@@ -60,13 +60,13 @@ Copy `.env.example` to `.env`. **AI and search keys are platform keys set once b
 
 | To enable | Set in `.env` | Notes |
 |---|---|---|
-| **Gemini** (placeholder ready) | `GEMINI_API_KEY`, `GEMINI_MODEL` | Paste your key later. Model names change, so you enter one from the provider's docs. |
-| **Groq** (placeholder ready) | `GROQ_API_KEY`, `GROQ_MODEL` | Fallback after Gemini. |
+| **Groq** (primary AI) | `GROQ_API_KEY`, `GROQ_MODEL` | Reads each job ad as a second opinion. Several keys may be listed, comma-separated. Recommended: `qwen/qwen3.8-27b`. |
+| **Gemini** (fallback AI + search) | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_SEARCH_MODEL` | Fallback AI (`gemini-3.5-flash-lite`) and web search via Google Search grounding (`gemini-2.5-flash`). |
 | OpenRouter / local Ollama | `OPENROUTER_*`, `OLLAMA_MODEL` | Optional extra fallbacks. |
-| Web search | `TAVILY_API_KEY` and/or `BRAVE_SEARCH_API_KEY` | Without it, discovery uses employer boards and manual entry. |
+| Web search | `TAVILY_API_KEY` and/or `BRAVE_SEARCH_API_KEY` | Better than the Gemini fallback, which is limited to ~20 searches a day on a free key. Without any, those checks show *Unknown*. |
 | Gmail sending | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Each user then connects *their own* Gmail with OAuth. HireCheck never sees a password. |
 
-Provider order, retry/fallback behaviour, and what to smoke-test first are in [docs/API_INTEGRATIONS.md](docs/API_INTEGRATIONS.md). Personal data (resume/profile) is **never** sent to a cloud AI unless the operator enables it **and** the user opts in per category.
+How the AI is used (and why it cannot change the score), why these models were chosen, provider order, retry/fallback behaviour and what to smoke-test first are in [docs/API_INTEGRATIONS.md](docs/API_INTEGRATIONS.md). Personal data (resume/profile) is **never** sent to a cloud AI unless the operator enables it **and** the user opts in per category.
 
 ## What works with no keys
 

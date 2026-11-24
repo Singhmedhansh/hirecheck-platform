@@ -108,7 +108,7 @@ function ProvidersCard() {
         <div>
           <p className="mb-2 text-[14px] font-semibold">AI providers (tried in this order)</p>
           <ul className="space-y-1.5 text-[14px]">
-            {p.llm.providers.map((x) => <li key={x.name} className="flex items-center justify-between gap-2"><span className="capitalize">{x.name}</span><Badge tone={x.configured ? (x.available === false ? "risk" : "good") : "neutral"} title={x.detail}>{x.configured ? (x.available === false ? "Unavailable" : "Configured") : "Not configured"}</Badge></li>)}
+            {p.llm.providers.map((x) => <li key={x.name} className="flex items-center justify-between gap-2"><span><span className="capitalize">{x.name}</span>{x.model && <span className="text-steel"> · {x.model}</span>}</span><Badge tone={x.configured ? (x.available === false ? "risk" : "good") : "neutral"} title={x.detail}>{x.configured ? (x.available === false ? "Unavailable" : "Configured") : "Not configured"}</Badge></li>)}
             <li className="flex items-center justify-between"><span>Built-in rules and templates</span><Badge tone="good">Always available</Badge></li>
           </ul>
         </div>

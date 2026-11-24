@@ -177,7 +177,7 @@ def test_consent_is_explicit_per_category_and_revocable(user_client):
 def test_provider_status_reports_honestly_with_nothing_configured(user_client):
     s = user_client.get("/api/v1/providers/status").json()
     assert all(p["configured"] is False for p in s["llm"]["providers"])
-    assert s["search"]["configured"] == {"tavily": False, "brave": False} and s["email"]["gmail_oauth_configured"] is False
+    assert s["search"]["configured"] == {"tavily": False, "brave": False, "gemini": False} and s["email"]["gmail_oauth_configured"] is False
     assert "never need your own" in s["llm"]["note"]
 
 

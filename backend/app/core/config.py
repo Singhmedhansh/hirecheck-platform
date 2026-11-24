@@ -5,6 +5,7 @@ AI or search keys. Every provider key is optional: the app starts and works with
 """
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -12,6 +13,12 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+def split_keys(raw: str) -> list[str]:
+    """Split a setting that may hold one key or several (comma, space or newline separated); drop blanks and duplicates."""
+    parts = [p.strip().strip("\"'") for p in re.split(r"[,\s]+", raw or "")]
+    return list(dict.fromkeys(p for p in parts if p))
 
 
 class Settings(BaseSettings):
@@ -55,7 +62,9 @@ class Settings(BaseSettings):
     allow_cloud_ai_for_personal_data: bool = False
 
     # --- search providers (platform keys; optional) ---
-    search_provider_order: str = "tavily,brave"
+    # Tavily and Brave are used first when keyed; "gemini" (Google Search grounding through the Gemini key) is the fallback.
+    search_provider_order: str = "tavily,brave,gemini"
+    gemini_search_model: str = ""  # defaults to GEMINI_MODEL
     tavily_api_key: str = ""
     brave_search_api_key: str = ""
     search_cache_seconds: int = 900
@@ -80,6 +89,20 @@ class Settings(BaseSettings):
     @property
     def is_dev(self) -> bool:
         return self.app_env == "development"
+
+    # A provider key setting may hold several keys separated by commas, spaces or newlines. They are
+    # tried in rotation, and a key that is rejected or rate limited is skipped for a while.
+    @property
+    def gemini_keys(self) -> list[str]:
+        return split_keys(self.gemini_api_key)
+
+    @property
+    def groq_keys(self) -> list[str]:
+        return split_keys(self.groq_api_key)
+
+    @property
+    def openrouter_keys(self) -> list[str]:
+        return split_keys(self.openrouter_api_key)
 
     @property
     def llm_order(self) -> list[str]:

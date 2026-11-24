@@ -87,8 +87,10 @@ def test_ai_is_not_used_for_the_resume_without_consent(user_client, world):
     cloud = ScriptedProvider("gemini", ['{"bullets": []}'], cloud=True)
     world["router"] = LLMRouter({"gemini": cloud}, ["gemini"], sleep=nosleep)
     o = setup_job(user_client)
+    # Verifying the job ad may call the model (a job ad is public text). The resume holds personal data, so it must not.
+    before = cloud.calls
     r = user_client.post("/api/v1/resumes/generate", json={"opportunity_id": o["id"], "use_ai": True}).json()
-    assert cloud.calls == 0 and r["generated_by"] == "template"
+    assert cloud.calls == before and r["generated_by"] == "template"
 
 
 def test_export_requires_factual_review_and_produces_valid_files(user_client, world):

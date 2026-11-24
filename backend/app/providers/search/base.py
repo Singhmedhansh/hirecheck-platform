@@ -178,6 +178,86 @@ class BraveSearch(BaseSearch):
         ]
 
 
+class GeminiGroundedSearch(BaseSearch):
+    """Web search through Gemini's built-in Google Search grounding, so the Gemini key alone can power the web checks.
+
+    Gemini answers with the pages it used (`groundingChunks`) and which sentences each page supported
+    (`groundingSupports`). We use the pages and those sentences as search results. Google returns each page as a
+    redirect link; we read where it points (one request to Google, never to the page itself) so the checks can judge
+    the real domain. As with any search hit, a result is a lead, never proof.
+    """
+
+    name = "gemini"
+    _REDIRECT_HOST = "vertexaisearch.cloud.google.com"
+
+    def __init__(self, api_keys: str, model: str, **kw):
+        kw.setdefault("timeout", 25.0)
+        super().__init__(**kw)
+        from ..llm.base import KeyRing
+
+        self.keys = KeyRing("gemini-search", api_keys)
+        self.model = model
+        self.base_url = "https://generativelanguage.googleapis.com/v1beta"
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.keys and self.model)
+
+    async def _resolve(self, client: httpx.AsyncClient, uri: str, title: str) -> str:
+        """Follow Google's redirect one hop to learn the real page address. Falls back to the site named in the title."""
+        fallback = f"https://{title}" if re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", title.lower()) else ""
+        try:
+            if urlsplit(uri).hostname != self._REDIRECT_HOST:
+                return uri
+            r = await client.get(uri, follow_redirects=False, timeout=6)
+            loc = r.headers.get("location", "")
+            return loc if r.status_code in (301, 302, 303, 307, 308) and loc.startswith(("http://", "https://")) else fallback
+        except httpx.HTTPError:
+            return fallback
+
+    async def search(self, query: str, *, limit: int = 8) -> list[SearchResult]:
+        body = {
+            "contents": [{"role": "user", "parts": [{"text": f"Search the web for: {query}\nReply with one short factual sentence per relevant page you found, naming the site. Do not guess."}]}],
+            "tools": [{"google_search": {}}],
+            "generationConfig": {"temperature": 0.1},
+        }
+
+        from ..llm.base import ProviderError
+
+        async def one(key: str) -> dict:
+            try:
+                return await self._request("POST", f"{self.base_url}/models/{self.model}:generateContent", headers={"x-goog-api-key": key}, json=body)
+            except SearchError as e:  # the key ring rotates on ProviderError, so translate for it
+                raise ProviderError(e.kind, str(e), e.retry_after) from e
+
+        try:
+            data = await self.keys.run(one)
+        except ProviderError as e:  # the key ring speaks ProviderError; the search router speaks SearchError
+            raise SearchError(e.kind, str(e), e.retry_after) from e
+        cands = (data.get("candidates") or [{}])
+        meta = cands[0].get("groundingMetadata") or {}
+        chunks = [c.get("web") or {} for c in meta.get("groundingChunks") or []]
+        snippets: dict[int, list[str]] = {}
+        for sup in meta.get("groundingSupports") or []:
+            text = ((sup.get("segment") or {}).get("text") or "").strip()
+            for i in sup.get("groundingChunkIndices") or []:
+                if text and isinstance(i, int):
+                    snippets.setdefault(i, []).append(text)
+        picked = [(i, c) for i, c in enumerate(chunks) if c.get("uri")][:limit]
+        client = self._client or httpx.AsyncClient(timeout=self.timeout)
+        try:
+            urls = await asyncio.gather(*(self._resolve(client, c["uri"], str(c.get("title", ""))) for _, c in picked))
+        finally:
+            if self._client is None:
+                await client.aclose()
+        now = utcnow().isoformat()
+        return [
+            SearchResult(title=str(c.get("title", ""))[:300], url=u, snippet=" ".join(snippets.get(i, []))[:600], provider=self.name, retrieved_at=now)
+            for (i, c), u in zip(picked, urls)
+            if u
+        ]
+
+
 class DbSearchCache:
     def get(self, key: str) -> tuple[str, list[dict]] | None:
         with session_scope() as db:
@@ -265,4 +345,6 @@ def build_search_providers(s: Settings | None = None, client=None) -> dict[str, 
     return {
         "tavily": TavilySearch(s.tavily_api_key, client=client),
         "brave": BraveSearch(s.brave_search_api_key, client=client),
+        # Uses the Gemini key. GEMINI_SEARCH_MODEL overrides the model (grounding quotas differ per model).
+        "gemini": GeminiGroundedSearch(s.gemini_api_key, s.gemini_search_model or s.gemini_model, client=client),
     }

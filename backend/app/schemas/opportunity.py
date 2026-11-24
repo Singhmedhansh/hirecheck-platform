@@ -132,6 +132,7 @@ class VerificationOut(BaseModel):
     evidence: list[EvidenceOut]
     recommendations: list[str]
     providers_used: dict
+    ai_review: dict | None = None
     checked_at: datetime
     automation_blocked: str | None = None
     disclaimer: str = (

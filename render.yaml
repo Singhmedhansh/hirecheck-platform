@@ -32,11 +32,22 @@ services:
       - key: APP_SECRET_KEY
         generateValue: true
       # Platform AI / search keys. Leave blank to run on the built-in rules and templates.
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: GEMINI_MODEL
-        sync: false
+      # Keys may hold several values separated by commas. Models were chosen by benchmark (docs/API_INTEGRATIONS.md).
+      - key: LLM_PROVIDER_ORDER
+        value: groq,gemini
       - key: GROQ_API_KEY
         sync: false
       - key: GROQ_MODEL
+        value: qwen/qwen3.8-27b
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_SEARCH_MODEL
+        value: gemini-2.5-flash
+      - key: SEARCH_PROVIDER_ORDER
+        value: tavily,brave,gemini
+      - key: SEARCH_CACHE_SECONDS
+        value: "43200"
+      - key: TAVILY_API_KEY
         sync: false

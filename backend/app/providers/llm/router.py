@@ -96,7 +96,7 @@ class LLMRouter:
             try:
                 value = await self._call(p, "generate_json", task, system=system, prompt=prompt, schema=schema, model=model)
                 self._emit(p.name, task, "ok", "", started)
-                return LLMResult(value=value, provider=p.name, attempts=attempts)
+                return LLMResult(value=value, provider=p.name, model=model or getattr(p, "default_model", ""), attempts=attempts)
             except ProviderError as e:
                 attempts.append({"provider": p.name, "why": e.kind, "detail": str(e)[:200]})
                 self._emit(p.name, task, "fallback" if e.kind != "auth" else "error", f"{e.kind}: {e}", started)

@@ -33,6 +33,70 @@ class ProviderError(Exception):
         return self.kind in {"timeout", "rate_limited", "server", "unavailable"}
 
 
+# Process-wide memory of keys that were recently rejected or rate limited: key fingerprint -> monotonic time until which
+# the key is skipped. Providers are rebuilt per request, so this has to live outside them.
+_COOLING: dict[str, float] = {}
+AUTH_COOLDOWN_S = 3600.0
+RATE_COOLDOWN_S = 30.0
+
+
+class KeyRing:
+    """One or more API keys for a single provider, used in rotation with failover.
+
+    A key that is rejected (401/403) is skipped for an hour; one that is rate limited is skipped briefly. When every key
+    is cooling down they are all tried anyway, so a provider is never permanently locked out by a stale memory.
+    """
+
+    _turn = 0
+
+    def __init__(self, provider: str, keys: list[str] | str):
+        from ...core.config import split_keys
+
+        self.provider = provider
+        self.keys = split_keys(keys) if isinstance(keys, str) else [k for k in keys if k]
+
+    def __bool__(self) -> bool:
+        return bool(self.keys)
+
+    def _fp(self, key: str) -> str:
+        import hashlib
+
+        return f"{self.provider}:{hashlib.sha256(key.encode()).hexdigest()[:16]}"
+
+    def order(self) -> list[str]:
+        import time
+
+        if not self.keys:
+            return []
+        KeyRing._turn += 1
+        start = KeyRing._turn % len(self.keys)  # spread load across keys
+        rotated = self.keys[start:] + self.keys[:start]
+        now = time.monotonic()
+        live = [k for k in rotated if _COOLING.get(self._fp(k), 0) <= now]
+        return live or rotated
+
+    def penalise(self, key: str, err: "ProviderError") -> None:
+        import time
+
+        if err.kind == "auth":
+            _COOLING[self._fp(key)] = time.monotonic() + AUTH_COOLDOWN_S
+        elif err.kind == "rate_limited":
+            _COOLING[self._fp(key)] = time.monotonic() + min(err.retry_after or RATE_COOLDOWN_S, 120.0)
+
+    async def run(self, fn):
+        """Call `fn(key)` with each key in turn until one works. Only auth and rate-limit errors move on to the next key."""
+        last: ProviderError | None = None
+        for key in self.order():
+            try:
+                return await fn(key)
+            except ProviderError as e:
+                if e.kind not in ("auth", "rate_limited"):
+                    raise
+                self.penalise(key, e)
+                last = e
+        raise last or ProviderError("not_configured", f"{self.provider} has no API key")
+
+
 class LLMProvider(Protocol):
     name: str
     is_cloud: bool
@@ -149,6 +213,7 @@ class LLMResult:
 
     value: object | None
     provider: str = ""  # "" when degraded
+    model: str = ""  # the model that produced `value`
     degraded: bool = False
     reason: str = ""
     attempts: list[dict] = field(default_factory=list)

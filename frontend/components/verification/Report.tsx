@@ -127,9 +127,10 @@ export function VerificationReport({ v }: { v: Verification }) {
               <li key={`${f.rule_code}-${i}`} className="rounded-lg border border-line p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <ShieldAlert className="size-4 text-steel" aria-hidden />
-                  <p className="font-medium">{pretty(f.rule_code)}</p>
+                  <p className="font-medium">{f.rule_code.startsWith("AI_") ? `AI: ${pretty(f.rule_code.slice(3)).toLowerCase()}` : pretty(f.rule_code)}</p>
                   <Badge tone={f.severity === "severe" || f.severity === "high" ? "risk" : f.severity === "medium" ? "orange" : f.severity === "info" ? "good" : "warn"}>{pretty(f.severity)}</Badge>
                   {f.heuristic && <Badge tone="neutral" title="An unverified signal from wording, not a confirmed fact.">Heuristic</Badge>}
+                  {f.rule_code.startsWith("AI_") && <Badge tone="blue" title="Found by an AI model reading the text. The quoted words are checked to be in the text, but the judgement is the model’s.">AI-assisted</Badge>}
                 </div>
                 {f.matched_text && <blockquote className="mt-2 border-l-2 border-line-strong pl-3 font-mono text-[12.5px] break-words text-steel">“{f.matched_text}”</blockquote>}
                 <p className="mt-2 text-[14.5px]">{f.explanation}</p>
@@ -138,6 +139,28 @@ export function VerificationReport({ v }: { v: Verification }) {
           </ul>
         </Card>
       )}
+
+      {v.ai_review?.status === "ok" && (v.ai_review.summary || v.ai_review.reassuring.length > 0) && (
+        <Card>
+          <SectionTitle hint="An AI model read the text as a second opinion. It cannot change the score, and every quote below was checked to appear in the text.">AI second opinion</SectionTitle>
+          {v.ai_review.summary && <p className="text-[14.5px]">{v.ai_review.summary}</p>}
+          {v.ai_review.reassuring.length > 0 && (
+            <div className="mt-4">
+              <p className="mb-2 text-[13.5px] font-semibold text-steel">Details that look ordinary</p>
+              <ul className="space-y-2.5">
+                {v.ai_review.reassuring.map((r, i) => (
+                  <li key={i}>
+                    <blockquote className="border-l-2 border-line-strong pl-3 font-mono text-[12.5px] break-words text-steel">“{r.quote}”</blockquote>
+                    {r.why && <p className="mt-1 text-[14px]">{r.why}</p>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="mt-4 text-[12.5px] text-steel">Written by {v.ai_review.provider} ({v.ai_review.model}). It can be wrong, so use it to decide what to check yourself.</p>
+        </Card>
+      )}
+      {v.ai_review && v.ai_review.status !== "ok" && v.ai_review.note && <Notice kind="info" title="AI second opinion not available">{v.ai_review.note}</Notice>}
 
       <Card>
         <SectionTitle hint="Unknown means the check could not be completed with the sources available. It is never treated as a failure.">Checks</SectionTitle>

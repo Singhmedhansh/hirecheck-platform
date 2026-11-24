@@ -59,6 +59,41 @@ describe("VerificationReport", () => {
     expect(screen.getByText(/Held back from automatic preparation/)).toBeInTheDocument();
   });
 
+  it("marks AI-found signals as AI-assisted, quotes the text and still labels them heuristic", () => {
+    const v: Verification = {
+      ...base, risk_level: "high",
+      flags: [{ rule_code: "AI_ADVANCE_PAYMENT", severity: "high", matched_text: "purchase the company-approved laptop kit", explanation: "Asks you to buy equipment first.", heuristic: true }],
+    };
+    render(<VerificationReport v={v} />);
+    expect(screen.getByText("AI: advance payment")).toBeInTheDocument();
+    expect(screen.getByText("AI-assisted")).toBeInTheDocument();
+    expect(screen.getByText("Heuristic")).toBeInTheDocument();
+    expect(screen.getByText(/purchase the company-approved laptop kit/)).toBeInTheDocument();
+  });
+
+  it("shows the AI second opinion with its model, never as a verdict, and says it cannot change the score", () => {
+    const ai = { status: "ok" as const, provider: "groq", model: "qwen/qwen3.8-27b", summary: "The ad names a selection process and an official application page.", note: "", signals: [], reassuring: [{ quote: "coding test and interview", why: "A described selection process." }], dropped_unverifiable: 0 };
+    render(<VerificationReport v={{ ...base, ai_review: ai }} />);
+    expect(screen.getByText("AI second opinion")).toBeInTheDocument();
+    expect(screen.getByText(/names a selection process/)).toBeInTheDocument();
+    expect(screen.getByText(/coding test and interview/)).toBeInTheDocument();
+    expect(screen.getByText(/cannot change the score/i)).toBeInTheDocument();
+    expect(screen.getByText(/groq \(qwen\/qwen3\.8-27b\)/)).toBeInTheDocument();
+  });
+
+  it("says plainly when the AI review was unavailable instead of hiding it or showing an error", () => {
+    const ai = { status: "degraded" as const, provider: "", model: "", summary: "", note: "No AI provider is configured; used the built-in rules.", signals: [], reassuring: [], dropped_unverifiable: 0 };
+    render(<VerificationReport v={{ ...base, ai_review: ai }} />);
+    expect(screen.getByText("AI second opinion not available")).toBeInTheDocument();
+    expect(screen.getByText(/built-in rules/)).toBeInTheDocument();
+    expect(screen.queryByText("AI second opinion")).not.toBeInTheDocument();
+  });
+
+  it("does not show an AI card for reports saved before AI review existed", () => {
+    render(<VerificationReport v={base} />);
+    expect(screen.queryByText(/AI second opinion/)).not.toBeInTheDocument();
+  });
+
   it("explains the evidence tiers: community reports are allegations", () => {
     const v = { ...base, evidence: [{ ...base.evidence[0], tier: 4, supports: false, check_code: "REPUTATION" }] };
     render(<VerificationReport v={{ ...v, checks: [...base.checks] }} />);

@@ -10,6 +10,7 @@ NOT a probability that a job is genuine or fake.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -19,10 +20,12 @@ from datetime import datetime, timezone
 from email_validator import EmailNotValidError, validate_email
 
 from ...providers.ats.base import AtsError, JobPosting, make_reader, parse_ats_url
+from ...providers.llm.router import LLMRouter
 from ...providers.search.base import SearchOutcome, SearchRouter
 from ...rules.risk_rules import FREE_MAIL_DOMAINS, RiskFlagResult, RuleContext, evaluate_rules, parse_amounts, top_severity
 from ..intake.extract import extract_from_html
 from ..intake.safe_fetch import FetchBlocked, FetchResult, SafeFetcher
+from .ai_review import AIReviewResult, ai_review, drop_duplicates
 from .domain import (
     DnsLookup,
     domain_matches_company,
@@ -52,6 +55,10 @@ LABELS = {
 
 MIN_CHECKS_DONE = 3  # below this, or below MIN_WEIGHT_KNOWN, we abstain with "Insufficient evidence"
 MIN_WEIGHT_KNOWN = 30
+# Also abstain when less than this share of the applicable weight could be checked. Without it, a listing whose
+# checks mostly could not run (for example because web search was unavailable) scores low and reads "Significant
+# concerns", which would treat Unknown as a failure. Real contradictions and risk signals are unaffected.
+MIN_KNOWN_RATIO = 0.4
 
 V_STRONG = "Strong supporting evidence found"
 V_MIXED = "Mixed evidence — proceed carefully"
@@ -124,6 +131,7 @@ class VerificationReport:
     flags: list[RiskFlagResult]
     recommendations: list[str]
     providers_used: dict = field(default_factory=dict)
+    ai_review: dict | None = None  # the AI second opinion (summary, verified signals), None when it was not requested
 
     @property
     def evidence(self) -> list[EvidenceDraft]:
@@ -136,6 +144,7 @@ class VerifyDeps:
     search: SearchRouter
     dns: DnsLookup = field(default_factory=DnsLookup)
     ats_client: object | None = None  # httpx.AsyncClient for tests
+    llm: LLMRouter | None = None  # when set, an AI second opinion on the ad's wording is added (see ai_review.py)
 
 
 # ======================= scoring (pure) =======================
@@ -148,7 +157,8 @@ def compute_score(checks: list[CheckResult], flags: list[RiskFlagResult]) -> tup
     risk = top_severity(flags)
     severe = risk == "severe"
 
-    insufficient = len(done) < MIN_CHECKS_DONE or known_w < MIN_WEIGHT_KNOWN
+    contradicted = any(c.status == FAIL and c.weight > 0 for c in done)  # a real contradiction is evidence, however little else is known
+    insufficient = len(done) < MIN_CHECKS_DONE or known_w < MIN_WEIGHT_KNOWN or (total_w > 0 and known_w / total_w < MIN_KNOWN_RATIO and not contradicted)
     score: float | None = None if (insufficient or total_w == 0) else round(100 * earned / total_w, 1)
 
     if severe or risk == "high" and (score is None or score < 60):
@@ -450,13 +460,18 @@ async def check_detail_consistency(o: OpportunityInput, deps: VerifyDeps, ctx: C
 _COMPLAINT = re.compile(r"\b(scam|fraud|fake|cheat\w*|phishing|ripoff|rip-off|complaint\w*|blacklist\w*|beware|duped|extort\w*)\b", re.I)
 
 
-async def check_reputation(o: OpportunityInput, deps: VerifyDeps, ctx: Context) -> CheckResult:
+def reputation_query(o: OpportunityInput) -> str:
+    return f'"{o.company}" recruitment scam OR fraud OR complaints'
+
+
+async def check_reputation(o: OpportunityInput, deps: VerifyDeps, ctx: Context, prefetch: "asyncio.Future[SearchOutcome] | None" = None) -> CheckResult:
+    """`prefetch` is the same search already started in the background, so a slow provider does not hold up the other checks."""
     code = "REPUTATION"
     if not o.company:
         return CheckResult(code, UNKNOWN, "The employer name is missing.")
     if not deps.search.any_configured:
         return CheckResult(code, UNKNOWN, "No search provider is configured on this server, so independent reports could not be searched.")
-    out: SearchOutcome = await deps.search.search(f'"{o.company}" recruitment scam OR fraud OR complaints', limit=8)
+    out: SearchOutcome = await prefetch if prefetch is not None else await deps.search.search(reputation_query(o), limit=8)
     ctx.search_ran, ctx.search_provider = True, out.provider or ctx.search_provider
     if not out.available:
         return CheckResult(code, UNKNOWN, out.message or "Search was unavailable.")
@@ -527,6 +542,10 @@ def build_recommendations(checks: list[CheckResult], flags: list[RiskFlagResult]
         recs.append("Do not pay anything. Confirm any fee on the employer's own website first, and pay only through its official payment page, never to a person.")
     if "SENSITIVE_CREDENTIAL_REQUEST" in codes or "REMOTE_ACCESS_OR_APP_INSTALL" in codes:
         recs.append("Never share OTPs, PINs, passwords or install apps for a job. Stop contact and report the message.")
+    if codes & {"AI_ADVANCE_PAYMENT", "AI_TASK_OR_MONEY_HANDLING"} and not codes & {"PAYMENT_TO_PERSONAL_ACCOUNT", "UPFRONT_FEE_REQUESTED"}:
+        recs.append("Do not pay for equipment, training or a fee, and never receive or forward money for an employer. Genuine employers do not ask for this.")
+    if "AI_CREDENTIALS_OR_DOCUMENTS" in codes and not codes & {"SENSITIVE_CREDENTIAL_REQUEST", "REMOTE_ACCESS_OR_APP_INSTALL"}:
+        recs.append("Do not share OTPs, passwords, bank details or identity documents until you hold a written offer from the employer's official channel.")
     by = {c.code: c for c in checks}
     if by["OFFICIAL_MATCH"].status in (UNKNOWN, CONCERN):
         recs.append("Open the employer's own careers page (type the address yourself) and look for this role.")
@@ -541,24 +560,50 @@ def build_recommendations(checks: list[CheckResult], flags: list[RiskFlagResult]
     return recs[:6]
 
 
+AI_BUDGET_S = 20.0  # the AI opinion is a bonus; it never holds the report up longer than this
+
+
+async def _ai_opinion(deps: VerifyDeps, text: str) -> AIReviewResult:
+    try:
+        return await asyncio.wait_for(ai_review(deps.llm, text), AI_BUDGET_S)
+    except asyncio.TimeoutError:
+        return AIReviewResult(status="degraded", note="The AI review took too long, so only the built-in rules were used.")
+
+
 async def verify_opportunity(o: OpportunityInput, deps: VerifyDeps) -> VerificationReport:
     ctx = Context()
-    official = await check_official_match(o, deps, ctx)
-    identity = await check_identity(o, deps, ctx)
-    contact = await check_contact(o, deps, ctx)
-    detail = await check_detail_consistency(o, deps, ctx)
-    reputation = await check_reputation(o, deps, ctx)
-    completeness = check_completeness(o)
-
     text_for_rules = o.raw_text or o.description
-    rule_ctx = RuleContext(official_fee_amounts=ctx.official_fee_amounts, recruiter_email=o.recruiter_email or None, claimed_company=o.company or None)
-    flags = evaluate_rules(text_for_rules, rule_ctx)
+
+    # Work that does not depend on the other checks starts now and runs alongside them.
+    ai_task = asyncio.create_task(_ai_opinion(deps, text_for_rules)) if deps.llm is not None else None
+    rep_task = asyncio.create_task(deps.search.search(reputation_query(o), limit=8)) if o.company and deps.search.any_configured else None
+    try:
+        official = await check_official_match(o, deps, ctx)
+        identity = await check_identity(o, deps, ctx)
+        contact = await check_contact(o, deps, ctx)
+        detail = await check_detail_consistency(o, deps, ctx)
+        reputation = await check_reputation(o, deps, ctx, prefetch=rep_task)
+        completeness = check_completeness(o)
+
+        rule_ctx = RuleContext(official_fee_amounts=ctx.official_fee_amounts, recruiter_email=o.recruiter_email or None, claimed_company=o.company or None)
+        flags = evaluate_rules(text_for_rules, rule_ctx)
+        ai = await ai_task if ai_task is not None else None
+    finally:
+        for t in (ai_task, rep_task):
+            if t is not None and not t.done():
+                t.cancel()
+    if ai is not None:
+        drop_duplicates(ai, flags, text_for_rules)  # the AI opinion adds to the rules, it does not repeat them
+        flags = flags + ai.flags
     risk = check_process_risk(flags, text_for_rules)
 
     checks = [official, identity, contact, detail, reputation, completeness, risk]
     score, verdict, done, total, risk_level, severe = compute_score(checks, flags)
+    providers = {"search": ctx.search_provider or ("not_configured" if not deps.search.any_configured else "not_used")}
+    if ai is not None:
+        providers["ai"] = f"{ai.provider}:{ai.model}" if ai.status == "ok" else ai.status
     return VerificationReport(
         score=score, verdict=verdict, coverage_done=done, coverage_total=total, risk_level=risk_level, severe_override=severe,
         checks=checks, flags=flags, recommendations=build_recommendations(checks, flags, verdict),
-        providers_used={"search": ctx.search_provider or ("not_configured" if not deps.search.any_configured else "not_used")},
+        providers_used=providers, ai_review=ai.to_dict() if ai is not None else None,
     )

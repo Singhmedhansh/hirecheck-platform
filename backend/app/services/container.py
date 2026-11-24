@@ -68,7 +68,7 @@ def get_http_client():
 
 
 def verify_deps(user_id: str | None = None) -> VerifyDeps:
-    return VerifyDeps(fetcher=get_fetcher(), search=get_search(user_id), dns=get_dns(), ats_client=get_ats_client())
+    return VerifyDeps(fetcher=get_fetcher(), search=get_search(user_id), dns=get_dns(), ats_client=get_ats_client(), llm=get_router(user_id))
 
 
 def ats_reader(provider: str, board: str):

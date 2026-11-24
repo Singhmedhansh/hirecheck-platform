@@ -61,6 +61,7 @@ class VerificationRun(Base, IdMixin):
     checks: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     recommendations: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     providers_used: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    ai_review: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # AI second opinion; null when none was requested
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
 
     evidence: Mapped[list["EvidenceItem"]] = relationship(cascade="all, delete-orphan", passive_deletes=True)

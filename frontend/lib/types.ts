@@ -30,9 +30,14 @@ export type Opportunity = {
 export type Check = { code: string; label: string; weight: number; status: "PASS" | "CONCERN" | "FAIL" | "UNKNOWN" | "NOT_APPLICABLE"; detail: string };
 export type Flag = { rule_code: string; severity: string; matched_text: string; explanation: string; heuristic: boolean };
 export type Evidence = { id: string; check_code: string; source_url: string; source_domain: string; title: string; source_type: string; tier: number; excerpt: string; finding: string; supports: boolean | null; fetch_status: string; retrieved_at: string };
+export type AIReview = {
+  status: "ok" | "skipped" | "degraded"; provider: string; model: string; summary: string; note: string;
+  signals: { category: string; severity: string; quote: string; why: string }[];
+  reassuring: { quote: string; why: string }[]; dropped_unverifiable: number;
+};
 export type Verification = {
   id: string; opportunity_id: string; score: number | null; verdict: string; coverage_done: number; coverage_total: number; risk_level: string; severe_override: boolean;
-  checks: Check[]; flags: Flag[]; evidence: Evidence[]; recommendations: string[]; providers_used: Record<string, string>; checked_at: string; automation_blocked: string | null; disclaimer: string;
+  checks: Check[]; flags: Flag[]; evidence: Evidence[]; recommendations: string[]; providers_used: Record<string, string>; ai_review?: AIReview | null; checked_at: string; automation_blocked: string | null; disclaimer: string;
 };
 
 export type MatchBreakdown = { key: string; label: string; weight: number; score: number | null; points: number | null; detail: string };

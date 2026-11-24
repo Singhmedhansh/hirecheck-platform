@@ -65,6 +65,27 @@ def test_low_known_weight_also_abstains():
     assert compute_score(checks, [])[0] is None  # only 10+10 weight known
 
 
+def test_a_listing_whose_checks_mostly_could_not_run_is_insufficient_not_concerning():
+    # Web search was unavailable, so the official-source, detail and reputation checks are Unknown. What WAS checked
+    # (identity) supports the employer. Unknown must not read as "Significant concerns".
+    checks = [C("OFFICIAL_MATCH", UNKNOWN), C("EMPLOYER_IDENTITY", PASS), C("CONTACT_CONSISTENCY", NA), C("DETAIL_CONSISTENCY", UNKNOWN), C("REPUTATION", UNKNOWN), C("COMPLETENESS", CONCERN), C("PROCESS_RISK", PASS)]
+    score, verdict, done, total, risk, _ = compute_score(checks, [])
+    assert score is None and verdict == V_INSUFFICIENT and risk == "none" and (done, total) == (3, 6)
+
+
+def test_a_real_contradiction_still_counts_even_when_little_else_could_be_checked():
+    checks = [C("OFFICIAL_MATCH", UNKNOWN), C("EMPLOYER_IDENTITY", FAIL), C("CONTACT_CONSISTENCY", NA), C("DETAIL_CONSISTENCY", UNKNOWN), C("REPUTATION", UNKNOWN), C("COMPLETENESS", PASS), C("PROCESS_RISK", PASS)]
+    score, verdict, *_ = compute_score(checks, [])
+    assert score is not None and score < 40 and verdict == V_CONCERNS  # e.g. the employer's domain does not exist
+
+
+def test_serious_risk_signals_still_say_concerns_when_the_evidence_is_thin():
+    checks = [C("OFFICIAL_MATCH", UNKNOWN), C("EMPLOYER_IDENTITY", UNKNOWN), C("CONTACT_CONSISTENCY", NA), C("DETAIL_CONSISTENCY", UNKNOWN), C("REPUTATION", UNKNOWN), C("COMPLETENESS", CONCERN), C("PROCESS_RISK", FAIL)]
+    flag = RiskFlagResult("AI_ADVANCE_PAYMENT", "high", "buy the kit", "x")
+    score, verdict, _, _, risk, _ = compute_score(checks, [flag])
+    assert score is None and verdict == V_CONCERNS and risk == "high"
+
+
 @pytest.mark.parametrize("statuses,verdict", [
     ({}, V_STRONG),
     ({"OFFICIAL_MATCH": CONCERN, "EMPLOYER_IDENTITY": CONCERN, "REPUTATION": UNKNOWN}, V_MIXED),

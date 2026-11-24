@@ -94,6 +94,7 @@ async def run_verification(db: Session, user: User, opp: Opportunity) -> Verific
         user_id=user.id, opportunity_id=opp.id, score=report.score, verdict=report.verdict, coverage_done=report.coverage_done,
         coverage_total=report.coverage_total, risk_level=report.risk_level, severe_override=report.severe_override,
         checks=[c.to_dict() for c in report.checks], recommendations=report.recommendations, providers_used=report.providers_used,
+        ai_review=report.ai_review,
     )
     db.add(run)
     db.flush()
@@ -138,7 +139,7 @@ def verification_out(db: Session, run: VerificationRun, *, min_score: float = 0,
         id=run.id, opportunity_id=run.opportunity_id, score=run.score, verdict=run.verdict, coverage_done=run.coverage_done, coverage_total=run.coverage_total,
         risk_level=run.risk_level, severe_override=run.severe_override, checks=[CheckOut(**c) for c in run.checks],
         flags=[FlagOut.model_validate(f) for f in fl], evidence=[EvidenceOut.model_validate(e) for e in ev], recommendations=run.recommendations,
-        providers_used=run.providers_used, checked_at=run.checked_at,
+        providers_used=run.providers_used, ai_review=run.ai_review, checked_at=run.checked_at,
         automation_blocked=automation_blocked(run.verdict, run.risk_level, run.score, run.coverage_done, run.coverage_total, min_score=min_score, min_coverage_ratio=min_cov),
     )
 
