@@ -104,4 +104,8 @@ async def test_exhausted_quota_is_a_search_error_the_router_turns_into_unknown_n
         return None
 
     out = await SearchRouter({"gemini": p}, ["gemini"], sleep=nosleep).search("q")
-    assert out.available is False and out.results == [] and "quota" in out.message.lower()
+    assert out.available is False and out.results == [] and "allowance is used up" in out.message and "resets daily" in out.message
+
+    # any other failure keeps the general message
+    out2 = await SearchRouter({"gemini": make(lambda r: httpx.Response(500))}, ["gemini"], sleep=nosleep).search("q")
+    assert out2.available is False and "failed" in out2.message

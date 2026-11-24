@@ -333,11 +333,14 @@ class SearchRouter:
                     attempts.append({"provider": p.name, "why": e.kind, "detail": str(e)[:200]})
                     self._emit(p.name, "fallback", f"{e.kind}: {e}", started)
                     break
-        return SearchOutcome(
-            available=False,
-            attempts=attempts,
-            message="Search providers failed or their quota is exhausted, so web search results are partial. Employer job boards and manual entry still work.",
-        )
+        if attempts and all(a.get("why") == "rate_limited" for a in attempts):
+            message = (
+                "Web search is paused because the search allowance is used up (free plans allow only a few searches a day, and it resets daily). "
+                "Employer job boards and manual entry still work. The server operator can add a Tavily or Brave key for more searches."
+            )
+        else:
+            message = "Search providers failed or their quota is exhausted, so web search results are partial. Employer job boards and manual entry still work."
+        return SearchOutcome(available=False, attempts=attempts, message=message)
 
 
 def build_search_providers(s: Settings | None = None, client=None) -> dict[str, BaseSearch]:
