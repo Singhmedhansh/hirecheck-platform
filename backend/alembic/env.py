@@ -6,7 +6,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from app.core.config import get_settings
+from app.core.config import get_settings, normalise_db_url
 from app.core.database import Base
 import app.models  # noqa: F401  (register all tables)
 
@@ -17,7 +17,7 @@ target_metadata = Base.metadata
 
 
 def _url() -> str:
-    url = os.environ.get("ALEMBIC_DATABASE_URL") or get_settings().database_url
+    url = normalise_db_url(os.environ.get("ALEMBIC_DATABASE_URL") or get_settings().database_url)
     if url.startswith("sqlite:///") and ":memory:" not in url:
         os.makedirs(os.path.dirname(url.removeprefix("sqlite:///")) or ".", exist_ok=True)
     return url

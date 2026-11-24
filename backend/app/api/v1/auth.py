@@ -79,7 +79,10 @@ def register(body: RegisterIn, request: Request, response: Response, db: Session
 
 @router.post("/login", response_model=UserOut)
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
-    email = body.email.strip().lower()
+    try:  # the same normalisation registration applies, so what was stored is what is looked up
+        email = _normalise_email(body.email)
+    except HTTPException:
+        email = body.email.strip().lower()
     user = db.scalar(select(User).where(User.email == email))
     generic = HTTPException(401, "Email or password is incorrect.")
     if user is None:

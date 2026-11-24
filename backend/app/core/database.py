@@ -8,7 +8,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-from .config import get_settings
+from .config import get_settings, normalise_db_url
 
 
 class Base(DeclarativeBase):
@@ -20,12 +20,17 @@ _SessionLocal: sessionmaker[Session] | None = None
 
 
 def _make_engine(url: str) -> Engine:
+    url = normalise_db_url(url)
     if url.startswith("sqlite:///") and not url.startswith("sqlite:///:memory:"):
         path = url.removeprefix("sqlite:///")
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     kwargs: dict = {}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
+    elif url.startswith("postgresql"):
+        # A hosted database drops idle connections and may sit behind a transaction pooler (e.g. Supabase port 6543),
+        # which cannot use server-side prepared statements.
+        kwargs.update(pool_pre_ping=True, pool_recycle=280, pool_size=5, max_overflow=5, connect_args={"prepare_threshold": None})
     engine = create_engine(url, future=True, **kwargs)
     if url.startswith("sqlite"):
 

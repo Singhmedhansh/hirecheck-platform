@@ -206,3 +206,14 @@ def test_provider_status_never_leaks_credentials(user_client, world):
     for path in ("/api/v1/providers/status", "/api/v1/outreach/connections", "/api/v1/ats/connections", "/api/v1/settings"):
         body = user_client.get(path).text
         assert "super-secret-app-pw" not in body and "gh-employer-key-123456" not in body and "encrypted" not in body.lower(), path
+
+
+def test_login_finds_the_account_however_the_email_was_typed(client):
+    r = client.post("/api/v1/auth/register", json={"name": "Asha", "email": " Asha.Rao@Example.COM ", "password": "Sturdy-Pass-123"})
+    assert r.status_code == 201 and r.json()["email"] == "asha.rao@example.com"
+    client.post("/api/v1/auth/logout")
+    for typed in ("asha.rao@example.com", "ASHA.RAO@EXAMPLE.COM", "  Asha.Rao@example.com "):
+        ok = client.post("/api/v1/auth/login", json={"email": typed, "password": "Sturdy-Pass-123"})
+        assert ok.status_code == 200, typed
+        client.post("/api/v1/auth/logout")
+    assert client.post("/api/v1/auth/login", json={"email": "asha.rao@example.com", "password": "wrong-Pass-123"}).status_code == 401

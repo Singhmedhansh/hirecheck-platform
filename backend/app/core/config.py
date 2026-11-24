@@ -9,10 +9,19 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+def normalise_db_url(url: str) -> str:
+    """Hosts hand out `postgres://` or `postgresql://` URLs; SQLAlchemy needs to be told to use the psycopg 3 driver."""
+    url = (url or "").strip()
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
 
 
 def split_keys(raw: str) -> list[str]:
@@ -85,6 +94,11 @@ class Settings(BaseSettings):
     fetch_timeout_seconds: float = 10.0
     fetch_max_bytes: int = 1_500_000
     fetch_max_redirects: int = 4
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _db_url(cls, v):
+        return normalise_db_url(v) if isinstance(v, str) else v
 
     @property
     def is_dev(self) -> bool:

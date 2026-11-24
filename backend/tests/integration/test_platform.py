@@ -41,6 +41,10 @@ def test_models_and_migration_agree(tmp_path):
 
 
 def test_sqlite_uses_wal_and_foreign_keys(db_engine):
+    if db_engine.dialect.name != "sqlite":
+        import pytest
+
+        pytest.skip("SQLite-specific settings; Postgres enforces foreign keys natively")
     with db_engine.connect() as c:
         assert c.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
         assert c.exec_driver_sql("PRAGMA journal_mode").scalar().lower() == "wal"

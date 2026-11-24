@@ -12,7 +12,8 @@ _TMP = tempfile.mkdtemp(prefix="hirecheck-tests-")
 os.environ.update(
     {
         "APP_ENV": "test",
-        "DATABASE_URL": f"sqlite:///{Path(_TMP, 'test.db').as_posix()}",
+        # Set TEST_DATABASE_URL to run the whole suite against another database (for example Postgres).
+        "DATABASE_URL": os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{Path(_TMP, 'test.db').as_posix()}",
         "UPLOAD_DIR": str(Path(_TMP, "uploads")),
         "GENERATED_DIR": str(Path(_TMP, "generated")),
         "TEMP_DIR": str(Path(_TMP, "temp")),

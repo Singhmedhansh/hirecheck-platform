@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import type { Application, Approval, Opportunity, Profile, User } from "./types";
 
 export const keys = {
@@ -12,7 +12,17 @@ export const keys = {
   applications: ["applications"] as const,
 };
 
-export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => api.get<User>("/auth/me"), retry: false, staleTime: 60_000 });
+/** Only a real 401 means "not signed in". A sleeping or restarting server (502/503/504), a timeout or a dropped connection
+ *  is retried with backoff, so a signed-in user is never sent to the login page because the API was slow to wake. */
+export const isSignedOut = (e: unknown) => e instanceof ApiError && e.status === 401;
+export const useMe = () =>
+  useQuery({
+    queryKey: keys.me,
+    queryFn: () => api.get<User>("/auth/me"),
+    retry: (count, err) => !isSignedOut(err) && !(err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429) && count < 6,
+    retryDelay: (attempt) => Math.min(2000 * 2 ** attempt, 10_000),
+    staleTime: 60_000,
+  });
 export const useProfile = () => useQuery({ queryKey: keys.profile, queryFn: () => api.get<Profile>("/profile") });
 // Lists that the agent and the worker change in the background must refetch whenever they are opened,
 // otherwise a page can show an empty cache while records already exist.

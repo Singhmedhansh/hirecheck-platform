@@ -73,6 +73,36 @@ describe("AppShell", () => {
     expect(screen.queryByText("secret")).not.toBeInTheDocument();
   });
 
+  it("does not sign a user out because the server was slow to wake: a 503 is retried and the workspace opens", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+      if (url.includes("/auth/me")) return ++n === 1 ? json(503, { detail: "starting" }) : json(200, user);
+      return json(200, []);
+    }));
+    renderWithProviders(<AppShell><p>page body</p></AppShell>);
+    await screen.findByText("page body", {}, { timeout: 6000 });
+    expect(router.replace).not.toHaveBeenCalledWith("/login");
+    expect(n).toBe(2);
+  }, 12_000);
+
+  it("keeps a signed-in user on the page and offers a retry when the server stays unreachable", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("network"); }));
+      renderWithProviders(<AppShell><p>secret</p></AppShell>);
+      await vi.advanceTimersByTimeAsync(70_000);
+      expect(await screen.findByText(/could not reach its server/i)).toBeInTheDocument();
+      expect(screen.getByText(/still signed in/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Try again/ })).toBeInTheDocument();
+      expect(router.replace).not.toHaveBeenCalledWith("/login");
+      expect(screen.queryByText("secret")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("sends users who have not finished onboarding to the wizard", async () => {
     mockApi([{ match: "/auth/me", body: { ...user, onboarding_completed_at: null, onboarding_step: 2 } }, { match: "/approvals", body: [] }]);
     renderWithProviders(<AppShell><p>x</p></AppShell>);

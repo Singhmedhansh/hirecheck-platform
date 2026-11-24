@@ -1,10 +1,11 @@
 # Render Blueprint for the HireCheck API (the Next.js frontend is deployed separately, e.g. on Vercel).
 #
-# FREE-TIER DEMO SETUP: no persistent disk, so the SQLite database is wiped on every restart/redeploy and the
-# service sleeps after ~15 min idle. For real use, switch `plan` to a paid instance and add a disk, e.g.
-#   disk: { name: hirecheck-data, mountPath: /var/data, sizeGB: 1 }
-# and set DATABASE_URL=sqlite:////var/data/hirecheck.db, UPLOAD_DIR / GENERATED_DIR / TEMP_DIR under /var/data too.
-# Run exactly ONE instance (SQLite, single in-process worker).
+# DATABASE: Render's free tier has no persistent disk, so the default SQLite file is wiped on every deploy and
+# every idle sleep (~15 min), which deletes all accounts and sessions. Set DATABASE_URL (below) to a hosted
+# Postgres such as Supabase or Neon and accounts persist. A postgres:// URL is accepted as is.
+# With a paid instance you can instead add a disk ({ name: hirecheck-data, mountPath: /var/data, sizeGB: 1 })
+# and set DATABASE_URL=sqlite:////var/data/hirecheck.db.
+# Run exactly ONE instance (the worker runs inside the API process).
 services:
   - type: web
     name: hirecheck-api
@@ -31,6 +32,9 @@ services:
         sync: false
       - key: APP_SECRET_KEY
         generateValue: true
+      # Hosted Postgres connection string, e.g. the Supabase "Session pooler" URL. Without it, data is lost on restart.
+      - key: DATABASE_URL
+        sync: false
       # Platform AI / search keys. Leave blank to run on the built-in rules and templates.
       # Keys may hold several values separated by commas. Models were chosen by benchmark (docs/API_INTEGRATIONS.md).
       - key: LLM_PROVIDER_ORDER

@@ -6,11 +6,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
-import { useApprovals, useMe } from "@/lib/hooks";
+import { isSignedOut, useApprovals, useMe } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { FloatingControls } from "./FloatingControls";
 import { Logo } from "./Logo";
-import { Spinner } from "./ui";
+import { ErrorState, Spinner } from "./ui";
 
 const NAV = [
   { href: "/dashboard", label: "Overview", Icon: LayoutDashboard },
@@ -35,9 +35,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pendingCount = pending.data?.length ?? 0;
 
   useEffect(() => {
-    if (me.isError) router.replace("/login");
+    if (me.isError && isSignedOut(me.error)) router.replace("/login");
     else if (me.data && !me.data.onboarding_completed_at && path !== "/onboarding") router.replace("/onboarding");
-  }, [me.isError, me.data, path, router]);
+  }, [me.isError, me.error, me.data, path, router]);
 
   const signOut = async () => {
     await api.post("/auth/logout").catch(() => null);
@@ -45,10 +45,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     router.replace("/login");
   };
 
+  if (me.isError && !isSignedOut(me.error)) {
+    // The server did not answer (it may be waking up). The user is still signed in, so do not send them to the login page.
+    return (
+      <div className="grid min-h-dvh place-items-center px-4">
+        <div className="w-full max-w-md">
+          <ErrorState message="HireCheck could not reach its server. It may be starting up, which can take up to a minute. You are still signed in." onRetry={() => me.refetch()} />
+        </div>
+      </div>
+    );
+  }
   if (me.isPending || me.isError || !me.data || (!me.data.onboarding_completed_at && path !== "/onboarding")) {
     return (
       <div className="grid min-h-dvh place-items-center">
-        <Spinner label="Opening your workspace" />
+        <Spinner label={me.failureCount > 0 ? "Waking the server, this can take up to a minute" : "Opening your workspace"} />
       </div>
     );
   }
