@@ -278,3 +278,11 @@ def test_strong_verdict_requires_a_confirmed_listing():
 async def test_manually_added_payment_request_is_checked_alongside_the_original_text():
     report = await verify_opportunity(base_input(description="Pay Rs 1500 registration to UPI id acme.hr@ybl. Selection guaranteed, no interview."), deps(ats_client=ats_client()))
     assert report.risk_level == "severe" and report.verdict == V_CONCERNS
+
+
+def test_verified_vacancy_with_unconfirmed_details_has_a_clear_verdict():
+    checks = all_checks(EMPLOYER_IDENTITY=UNKNOWN, CONTACT_CONSISTENCY=NA, DETAIL_CONSISTENCY=UNKNOWN, REPUTATION=UNKNOWN)
+    score, verdict, done, total, risk, _ = compute_score(checks, [])
+    assert 40 <= score < 60
+    assert verdict == "Vacancy found, other details unconfirmed"
+    assert automation_blocked(verdict, risk, score, done, total)
