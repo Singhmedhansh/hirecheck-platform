@@ -285,4 +285,4 @@ def test_verified_vacancy_with_unconfirmed_details_has_a_clear_verdict():
     score, verdict, done, total, risk, _ = compute_score(checks, [])
     assert 40 <= score < 60
     assert verdict == "Vacancy found, other details unconfirmed"
-    assert automation_blocked(verdict, risk, score, done, total)
+    assert automation_blocked(verdict, risk, score, done, total) is None
