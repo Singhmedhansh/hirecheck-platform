@@ -236,3 +236,45 @@ async def test_opened_careers_page_without_the_role_is_unknown_with_an_accurate_
     rep = await verify_opportunity(o, deps(fetcher=site))
     off = {c.code: c for c in rep.checks}["OFFICIAL_MATCH"]
     assert off.status == UNKNOWN and "opened, but this role was not found" in off.detail and "does not mean the role is fake" in off.detail
+
+
+async def test_a_real_listing_on_an_unrelated_board_does_not_verify_the_claimed_employer():
+    report = await verify_opportunity(base_input(company="Nimbus Data Research"), deps(ats_client=ats_client()))
+    official = next(check for check in report.checks if check.code == "OFFICIAL_MATCH")
+    assert official.status == CONCERN and "could not tie" in official.detail.lower()
+    assert report.verdict != V_STRONG
+
+
+async def test_search_snippet_is_only_a_lead_when_the_page_cannot_be_verified():
+    result = SearchResult("Backend Engineer Intern", "https://acme.com/jobs/123", "Acme Robotics is hiring a Backend Engineer Intern", "fake")
+    report = await verify_opportunity(base_input(application_url=""), deps(search=search_router([result])))
+    official = next(check for check in report.checks if check.code == "OFFICIAL_MATCH")
+    assert official.status == UNKNOWN and official.evidence[0].supports is None
+    assert report.verdict != V_STRONG
+
+
+async def test_search_can_verify_a_job_when_the_original_page_is_accessible():
+    result = SearchResult("Backend Engineer Intern", "https://acme.com/jobs/123", "Acme Robotics is hiring a Backend Engineer Intern", "fake")
+    site = web({"acme.com/jobs/123": (200, "text/html", html_page("Backend Engineer Intern", "Backend Engineer Intern at Acme Robotics, Bengaluru"))})
+    report = await verify_opportunity(base_input(application_url=""), deps(fetcher=site, search=search_router([result])))
+    official = next(check for check in report.checks if check.code == "OFFICIAL_MATCH")
+    assert official.status == PASS
+    assert official.evidence[0].source_type == "official_career_page"
+
+
+async def test_non_html_content_cannot_confirm_a_careers_listing():
+    fake_page = html_page("Careers", "Backend Engineer Intern - Bengaluru")
+    site = web({"acme.com/careers": (200, "application/json", fake_page)})
+    report = await verify_opportunity(base_input(application_url="https://acme.com/careers"), deps(fetcher=site))
+    official = next(check for check in report.checks if check.code == "OFFICIAL_MATCH")
+    assert official.status != PASS
+
+
+def test_strong_verdict_requires_a_confirmed_listing():
+    score, verdict, *_ = compute_score(all_checks(OFFICIAL_MATCH=CONCERN), [])
+    assert score == 85.0 and verdict == V_MIXED
+
+
+async def test_manually_added_payment_request_is_checked_alongside_the_original_text():
+    report = await verify_opportunity(base_input(description="Pay Rs 1500 registration to UPI id acme.hr@ybl. Selection guaranteed, no interview."), deps(ats_client=ats_client()))
+    assert report.risk_level == "severe" and report.verdict == V_CONCERNS
