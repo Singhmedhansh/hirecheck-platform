@@ -52,12 +52,10 @@ export default function Home() {
                 ["Recruiter identity", "Unknown", "No official source confirmed the sender.", "bg-neutral-soft text-ink"],
                 ["Upfront payment", "Risk signal", "The message asks for a registration fee.", "bg-warn-soft text-warn"],
               ].map(([claim, status, evidence, tone]) => (
-                <div key={claim} className="py-4">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                    <dt className="text-sm font-semibold text-ink">{claim}</dt>
-                    <dd className={tone + " rounded-md px-2 py-1 text-xs font-medium"}>{status}</dd>
-                  </div>
-                  <dd className="mt-1.5 text-sm leading-relaxed text-steel">{evidence}</dd>
+                <div key={claim} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-1.5 py-4">
+                  <dt className="text-sm font-semibold text-ink">{claim}</dt>
+                  <dd className={tone + " rounded-md px-2 py-1 text-xs font-medium"}>{status}</dd>
+                  <dd className="col-span-2 text-sm leading-relaxed text-steel">{evidence}</dd>
                 </div>
               ))}
             </dl>
