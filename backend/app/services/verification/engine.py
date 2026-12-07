@@ -171,7 +171,7 @@ def compute_score(checks: list[CheckResult], flags: list[RiskFlagResult]) -> tup
         verdict = V_STRONG
     elif score >= 60:
         verdict = V_MIXED
-    elif listing_confirmed and not contradicted:
+    elif score >= 40 and listing_confirmed and not contradicted:
         verdict = V_LIMITED
     elif score >= 40:
         verdict = V_WEAK
@@ -186,7 +186,7 @@ def automation_blocked(verdict: str, risk_level: str, score: float | None, cover
     """Return a reason string if this opportunity must not enter an automated application path, else None."""
     if risk_level in ("high", "severe"):
         return "Serious risk signals were found."
-    if verdict in (V_CONCERNS, V_INSUFFICIENT, V_LIMITED):
+    if verdict in (V_CONCERNS, V_INSUFFICIENT):
         return "The evidence is insufficient or shows significant concerns."
     if score is not None and score < min_score:
         return f"Credibility score is below your minimum of {min_score:g}."
