@@ -81,6 +81,7 @@ export function VerificationReport({ v }: { v: Verification }) {
   const dot = { good: "bg-good", warn: "bg-warn", orange: "bg-orange", risk: "bg-risk", neutral: "bg-neutral", blue: "bg-blue" }[tone];
   const byCheck = v.checks.map((c) => ({ c, ev: v.evidence.filter((e) => e.check_code === c.code) })).filter((x) => x.ev.length);
   const serious = v.risk_level === "severe" || v.risk_level === "high";
+  const listingFound = v.checks.some((check) => check.code === "OFFICIAL_MATCH" && check.status === "PASS");
 
   return (
     <div className="space-y-5">
@@ -91,6 +92,14 @@ export function VerificationReport({ v }: { v: Verification }) {
               <span aria-hidden className={`size-2.5 rounded-full ${dot}`} /> Credibility assessment
             </p>
             <h2 className="mt-0.5 text-[26px] leading-tight font-semibold">{v.verdict}</h2>
+            <p className="mt-2 text-sm font-medium text-ink">
+              {listingFound ? "Matching vacancy found" : "Vacancy still unconfirmed"}
+            </p>
+            <p className="mt-1 text-sm text-steel">
+              {listingFound
+                ? "Confirm who contacted you using the employer’s official contact details before sharing personal information."
+                : "Look for the role on the employer’s careers site or ask the employer directly before proceeding."}
+            </p>
             <p className="mt-2 text-[14.5px] text-steel">
               {v.score === null ? "No score is shown because too few checks could be completed. That is not a sign the job is fake." : "How much of what this listing claims is supported by the evidence below. This is not a probability that the job is genuine or fake."}
             </p>

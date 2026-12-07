@@ -12,40 +12,63 @@ const steps = [
 export default function Home() {
   return (
     <div className="min-h-dvh">
+      <a href="#main-content" className="sr-only z-50 rounded-lg bg-surface p-3 text-ink focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
       <header className="glass-bar sticky top-0 z-30">
         <div className="mx-auto flex h-14 max-w-[72rem] items-center justify-between px-5 sm:px-8">
           <Logo />
-          <nav className="flex items-center gap-2">
-            <Link href="/login" className="rounded-lg px-3 py-2 text-sm text-steel hover:text-ink">Sign in</Link>
-            <Link href="/signup" className="rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-[#1b2c45]">Create account</Link>
+          <nav aria-label="Account" className="flex items-center gap-1 sm:gap-2">
+            <Link href="/login" className="inline-flex min-h-11 items-center rounded-lg px-2 text-sm text-steel sm:px-3 hover:text-ink">Sign in</Link>
+            <Link href="/signup" className="inline-flex min-h-11 items-center rounded-lg bg-ink px-3 text-sm font-medium text-white sm:px-4 hover:bg-[#1b2c45]">Create account</Link>
           </nav>
         </div>
       </header>
 
-      <main>
-        <section className="mx-auto max-w-[72rem] px-5 pt-16 pb-14 sm:px-8 sm:pt-24">
-          <p className="rise text-sm font-medium text-accent">For students and early-career job seekers</p>
-          <h1 className="rise mt-3 max-w-3xl text-[40px] leading-[1.04] font-semibold sm:text-[60px]" style={{ animationDelay: "60ms" }}>
-            Is this job real?<br />
-            <span className="text-steel">Check it before you share anything.</span>
-          </h1>
-          <p className="rise mt-6 max-w-2xl text-[18px] leading-relaxed text-steel" style={{ animationDelay: "120ms" }}>
-            HireCheck compares a job ad with official sources, shows the evidence behind every finding, and separates what is confirmed from what is unknown. Then it helps you prepare an accurate application and keeps track of it.
-          </p>
-          <div className="rise mt-8 flex flex-wrap items-center gap-3" style={{ animationDelay: "180ms" }}>
-            <Link href="/signup" className="inline-flex h-11 items-center gap-2 rounded-lg bg-ink px-5 text-[15px] font-medium text-white hover:bg-[#1b2c45]">
-              Start with your profile <ArrowRight className="size-4" aria-hidden />
-            </Link>
-            <Link href="/login" className="inline-flex h-11 items-center rounded-lg border border-line-strong bg-surface px-5 text-[15px] font-medium hover:bg-neutral-soft">Sign in</Link>
+      <main id="main-content" tabIndex={-1}>
+        <section className="mx-auto grid max-w-[72rem] items-center gap-9 px-5 py-12 sm:px-8 sm:py-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-14 lg:py-20">
+          <div>
+            <p className="text-sm font-medium text-accent">For students and early-career job seekers</p>
+            <h1 className="mt-4 max-w-xl text-4xl leading-[1.07] font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
+              Check a job offer before you apply.
+            </h1>
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-steel sm:text-lg">
+              Compare a job ad with official sources, see which claims still need evidence, and prepare an application using facts you can stand behind.
+            </p>
+            <div className="mt-7 flex flex-wrap items-center gap-4">
+              <Link href="/signup" className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-ink px-5 text-sm font-medium text-white hover:bg-[#1b2c45]">
+                Create an account <ArrowRight className="size-4" aria-hidden />
+              </Link>
+              <a href="#how-it-works" className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-accent-ink underline underline-offset-4">How it works</a>
+            </div>
           </div>
+
+          <figure className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
+            <figcaption className="border-b border-line bg-neutral-soft px-5 py-4 sm:px-6">
+              <p className="text-sm font-semibold text-ink">Example verification report</p>
+              <p className="mt-1 text-sm text-steel">Graduate software engineer</p>
+            </figcaption>
+            <dl className="divide-y divide-line px-5 sm:px-6">
+              {[
+                ["Job listing", "Supported", "Found on the employer’s careers page.", "bg-accent-soft text-accent-ink"],
+                ["Recruiter identity", "Unknown", "No official source confirmed the sender.", "bg-neutral-soft text-ink"],
+                ["Upfront payment", "Risk signal", "The message asks for a registration fee.", "bg-warn-soft text-warn"],
+              ].map(([claim, status, evidence, tone]) => (
+                <div key={claim} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-1.5 py-4">
+                  <dt className="text-sm font-semibold text-ink">{claim}</dt>
+                  <dd className={tone + " rounded-md px-2 py-1 text-xs font-medium"}>{status}</dd>
+                  <dd className="col-span-2 text-sm leading-relaxed text-steel">{evidence}</dd>
+                </div>
+              ))}
+            </dl>
+          </figure>
         </section>
 
-        <section className="mx-auto max-w-[72rem] px-5 pb-16 sm:px-8">
+        <section id="how-it-works" aria-labelledby="how-title" className="mx-auto max-w-[72rem] scroll-mt-20 px-5 pb-16 sm:px-8">
+          <h2 id="how-title" className="mb-5 text-2xl font-semibold tracking-tight">From job ad to application</h2>
           <div className="grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-2">
             {steps.map(({ Icon, title, body }) => (
               <div key={title} className="bg-surface p-6 sm:p-8">
                 <Icon className="size-5 text-accent" aria-hidden />
-                <h2 className="mt-4 text-[19px] font-semibold">{title}</h2>
+                <h3 className="mt-4 text-[19px] font-semibold">{title}</h3>
                 <p className="mt-2 text-[15px] leading-relaxed text-steel">{body}</p>
               </div>
             ))}

@@ -165,7 +165,7 @@ def compute_score(checks: list[CheckResult], flags: list[RiskFlagResult]) -> tup
         verdict = V_CONCERNS
     elif score is None:
         verdict = V_INSUFFICIENT
-    elif score >= 80:
+    elif score >= 80 and any(c.code == "OFFICIAL_MATCH" and c.status == PASS for c in done):
         verdict = V_STRONG
     elif score >= 60:
         verdict = V_MIXED
@@ -246,6 +246,8 @@ async def check_official_match(o: OpportunityInput, deps: VerifyDeps, ctx: Conte
         reader = make_reader(provider, board, client=deps.ats_client)
         try:
             posting = await reader.get_job(job_id) if job_id else None
+            if posting is None and job_id:
+                return CheckResult(code, CONCERN, "That exact posting could not be found on the job board. It may have closed or the link may be wrong.")
             if posting is None:
                 jobs = await reader.list_jobs()
                 hit = _jobs_matching(jobs, o.role)
@@ -255,6 +257,10 @@ async def check_official_match(o: OpportunityInput, deps: VerifyDeps, ctx: Conte
                 listing_complete = False
             if posting:
                 ratio = title_match_ratio(o.role, posting.title)
+                if not domain_matches_company(f"{board}.com", o.company):
+                    ev.append(EvidenceDraft(code, f"{provider.title()} job board: {posting.title}", "ats_board", 3, posting.title,
+                                            f"A posting exists, but the board name could not be tied to {o.company}.", posting.url, None))
+                    return CheckResult(code, CONCERN, f"A posting exists, but HireCheck could not tie the board to {o.company}. Find the posting through the employer’s own careers site.", ev)
                 ctx.official_posting = posting
                 ctx.official_text = posting.description
                 ctx.official_fee_amounts |= set(parse_amounts(posting.description))
@@ -287,11 +293,11 @@ async def check_official_match(o: OpportunityInput, deps: VerifyDeps, ctx: Conte
         urls += [f"https://{dom}/careers", f"https://www.{dom}/careers", f"https://{dom}/jobs"]
         for u in dict.fromkeys(urls):
             res, status = await _fetch_safe(deps, u)
-            if res is None or res.status >= 400 or "html" not in res.content_type + "html":
+            if res is None or res.status >= 400 or "html" not in res.content_type.lower() or not same_org_domain(res.url, dom):
                 if res is None:
                     ev.append(EvidenceDraft(code, f"Could not open {u}", "official_career_page", 3, "", f"Fetch result: {status}.", u, None, status))
                 continue
-            text, hints = extract_from_html(res.text, u)
+            text, hints = extract_from_html(res.text, res.url)
             ratio = max(title_match_ratio(o.role, text), title_match_ratio(o.role, hints.get("role_title") or ""))
             name_ok = domain_matches_company(dom, o.company)
             tier = 1 if name_ok else 3
@@ -309,13 +315,24 @@ async def check_official_match(o: OpportunityInput, deps: VerifyDeps, ctx: Conte
     if deps.search.any_configured:
         out = await deps.search.search(f'"{o.role}" "{o.company}" careers', limit=8)
         ctx.search_ran, ctx.search_provider = True, out.provider
-        for r in out.results:
-            h = registrable(host_of(r.url))
-            if domain_matches_company(h, o.company) and title_match_ratio(o.role, r.title + " " + r.snippet) >= 0.8:
-                ctx.independent_domains.add(h)
-                ctx.official_domain = ctx.official_domain or h
-                ev.append(EvidenceDraft(code, r.title, "search_snippet", 2, r.snippet, f"A search result on {h} (a domain matching the employer's name) mentions this role. Search results are leads: open the page to confirm.", r.url, True))
-                return CheckResult(code, PASS, f"A search result on {h}, which matches the employer's name, lists this role.", ev)
+        leads = [r for r in out.results if domain_matches_company(registrable(host_of(r.url)), o.company)
+                 and title_match_ratio(o.role, r.title + " " + r.snippet) >= 0.8]
+        for result in leads[:2]:
+            domain = registrable(host_of(result.url))
+            page, status = await _fetch_safe(deps, result.url)
+            if page is not None and page.status < 400 and "html" in page.content_type.lower() and same_org_domain(page.url, domain):
+                text, hints = extract_from_html(page.text, page.url)
+                if max(title_match_ratio(o.role, text), title_match_ratio(o.role, hints.get("role_title") or "")) >= 0.8:
+                    ctx.official_text, ctx.official_domain = text, domain
+                    ctx.independent_domains.add(domain)
+                    ctx.official_fee_amounts |= set(parse_amounts(text))
+                    ev.append(EvidenceDraft(code, f"Careers listing on {domain}", "official_career_page", 1,
+                                            _snippet(text, o.role), "The role appears on the original page on a domain matching the employer name.", page.url, True))
+                    return CheckResult(code, PASS, f"The role was found on the original page at {domain}.", ev)
+            ev.append(EvidenceDraft(code, result.title, "search_snippet", 3, result.snippet,
+                                    "The search result mentions this role, but the listing could not be confirmed on the original page.", result.url, None, status))
+        if leads:
+            return CheckResult(code, UNKNOWN, "Search found a possible match, but HireCheck could not confirm it on the original page. Check the employer’s careers site directly.", ev)
         ev.append(EvidenceDraft(code, "Web search", "search_snippet", 3, "", f"{len(out.results)} result(s); none were on a domain matching the employer's name and listing this role.", "", None, "ok" if out.available else "unavailable"))
         if out.available:
             return CheckResult(code, UNKNOWN, "No official listing for this role was found. That does not mean the role is fake; many employers do not publish every opening.", ev)
@@ -572,7 +589,8 @@ async def _ai_opinion(deps: VerifyDeps, text: str) -> AIReviewResult:
 
 async def verify_opportunity(o: OpportunityInput, deps: VerifyDeps) -> VerificationReport:
     ctx = Context()
-    text_for_rules = o.raw_text or o.description
+    text_parts = [part.strip() for part in (o.raw_text, o.description) if part.strip()]
+    text_for_rules = "\n\n".join(dict.fromkeys(text_parts))
 
     # Work that does not depend on the other checks starts now and runs alongside them.
     ai_task = asyncio.create_task(_ai_opinion(deps, text_for_rules)) if deps.llm is not None else None

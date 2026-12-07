@@ -7,7 +7,7 @@ import hmac
 import os
 import re
 import secrets
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -16,12 +16,10 @@ from .config import BACKEND_DIR, get_settings
 # ---------- passwords (scrypt) ----------
 _N, _R, _P = 2**14, 8, 1
 
-
 def hash_password(password: str) -> str:
     salt = os.urandom(16)
     dk = hashlib.scrypt(password.encode(), salt=salt, n=_N, r=_R, p=_P, dklen=32)
     return "scrypt${}${}${}${}${}".format(_N, _R, _P, base64.b64encode(salt).decode(), base64.b64encode(dk).decode())
-
 
 def verify_password(password: str, stored: str) -> bool:
     try:
@@ -35,10 +33,8 @@ def verify_password(password: str, stored: str) -> bool:
     except Exception:
         return False
 
-
 # Used to keep login timing similar for unknown accounts.
 DUMMY_HASH = hash_password("not-a-real-password")
-
 
 def password_problems(password: str) -> list[str]:
     problems = []
@@ -50,20 +46,16 @@ def password_problems(password: str) -> list[str]:
         problems.append("Include at least one number.")
     return problems
 
-
 # ---------- session tokens ----------
 def new_token() -> str:
     return secrets.token_urlsafe(32)
-
 
 def token_digest(token: str) -> str:
     """Only the SHA-256 digest of a session token is stored."""
     return hashlib.sha256(token.encode()).hexdigest()
 
-
 # ---------- encryption for provider secrets ----------
 _fernet: Fernet | None = None
-
 
 def _load_key() -> bytes:
     s = get_settings()
@@ -79,22 +71,18 @@ def _load_key() -> bytes:
     key_file.write_bytes(key)
     return key
 
-
 def get_fernet() -> Fernet:
     global _fernet
     if _fernet is None:
         _fernet = Fernet(_load_key())
     return _fernet
 
-
 def reset_fernet() -> None:
     global _fernet
     _fernet = None
 
-
 def encrypt_secret(value: str) -> str:
     return get_fernet().encrypt(value.encode()).decode()
-
 
 def decrypt_secret(value: str) -> str | None:
     try:
@@ -102,21 +90,22 @@ def decrypt_secret(value: str) -> str | None:
     except InvalidToken:
         return None
 
-
 # ---------- file/path safety ----------
 _SAFE = re.compile(r"[^A-Za-z0-9._ -]")
-
 
 def safe_filename(name: str, default: str = "file") -> str:
     base = Path(name or "").name
     base = _SAFE.sub("_", base).strip(" .")
     return base[:120] or default
 
-
 def storage_path(root: str, relative: str) -> Path:
     """Resolve an app-managed relative path and make sure it cannot escape the storage root."""
     root_p = Path(root).resolve()
-    p = (root_p / relative).resolve()
-    if root_p != p and root_p not in p.parents:
+    # Stored paths may use Windows separators even when opened on a Linux host.
+    key = relative.replace("\\", "/")
+    if key.startswith("/") or PureWindowsPath(key).drive:
+        raise ValueError("Path must be relative to the storage root")
+    p = (root_p / key).resolve()
+    if root_p not in p.parents:
         raise ValueError("Path escapes storage root")
     return p
