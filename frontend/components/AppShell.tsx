@@ -31,6 +31,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutFailed, setLogoutFailed] = useState(false);
   const pending = useApprovals("PENDING");
   const pendingCount = pending.data?.length ?? 0;
 
@@ -40,7 +42,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [me.isError, me.error, me.data, path, router]);
 
   const signOut = async () => {
-    await api.post("/auth/logout").catch(() => null);
+    setLoggingOut(true);
+    setLogoutFailed(false);
+    try {
+      await api.post("/auth/logout");
+    } catch (error) {
+      if (!isSignedOut(error)) {
+        setLogoutFailed(true);
+        setLoggingOut(false);
+        return;
+      }
+    }
     qc.clear();
     router.replace("/login");
   };
@@ -63,18 +75,24 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
   const user = me.data;
+  const logoutNotice = logoutFailed && (
+    <p role="alert" className="fixed inset-x-4 top-16 z-40 rounded-xl border border-line bg-surface p-4 text-sm font-medium text-ink shadow-lg sm:left-auto sm:max-w-sm">
+      Could not confirm logout. Please try again before leaving this device.
+    </p>
+  );
   if (path === "/onboarding") {
     // Onboarding gets minimal chrome: no navigation until the workspace is set up.
     return (
       <div className="min-h-dvh">
         <header className="glass-bar sticky top-0 z-30 flex h-14 items-center justify-between px-4 sm:px-8">
           <Logo href="/onboarding" />
-          <button onClick={signOut} className="flex items-center gap-2 text-sm text-steel hover:text-ink">
-            <LogOut className="size-4" aria-hidden /> Log out
+          <button type="button" onClick={signOut} disabled={loggingOut} className="flex items-center gap-2 text-sm text-steel hover:text-ink">
+            <LogOut className="size-4" aria-hidden /> {loggingOut ? "Logging out…" : "Log out"}
           </button>
         </header>
         <main className="mx-auto max-w-[72rem] px-4 pt-8 pb-28 sm:px-8">{children}</main>
-        <FloatingControls />
+        {logoutNotice}
+      <FloatingControls />
       </div>
     );
   }
@@ -115,8 +133,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="border-t border-line pt-4">
           <p className="truncate px-2 text-sm font-medium">{user.name}</p>
           <p className="truncate px-2 text-[13px] text-steel">{user.email}</p>
-          <button onClick={signOut} className="mt-3 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[14.5px] text-steel transition-colors hover:bg-neutral-soft hover:text-ink">
-            <LogOut className="size-[18px]" aria-hidden /> Log out
+          <button type="button" onClick={signOut} disabled={loggingOut} className="mt-3 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[14.5px] text-steel transition-colors hover:bg-neutral-soft hover:text-ink">
+            <LogOut className="size-[18px]" aria-hidden /> {loggingOut ? "Logging out…" : "Log out"}
           </button>
         </div>
       </aside>
@@ -141,8 +159,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="mt-4 border-t border-line pt-4">
               <p className="truncate text-sm font-medium">{user.name}</p>
               <p className="truncate text-[13px] text-steel">{user.email}</p>
-              <button onClick={signOut} className="mt-3 flex items-center gap-3 rounded-lg px-1 py-2 text-[14.5px] text-steel">
-                <LogOut className="size-[18px]" aria-hidden /> Log out
+              <button type="button" onClick={signOut} disabled={loggingOut} className="mt-3 flex items-center gap-3 rounded-lg px-1 py-2 text-[14.5px] text-steel">
+                <LogOut className="size-[18px]" aria-hidden /> {loggingOut ? "Logging out…" : "Log out"}
               </button>
             </div>
           </div>
@@ -154,7 +172,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
-      <FloatingControls />
+      {logoutNotice}
+        <FloatingControls />
     </div>
   );
 }
