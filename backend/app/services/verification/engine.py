@@ -65,6 +65,7 @@ V_MIXED = "Mixed evidence — proceed carefully"
 V_WEAK = "Weak or conflicting evidence"
 V_CONCERNS = "Significant concerns"
 V_INSUFFICIENT = "Insufficient evidence"
+V_LIMITED = "Vacancy found, other details unconfirmed"
 
 
 @dataclass
@@ -161,14 +162,17 @@ def compute_score(checks: list[CheckResult], flags: list[RiskFlagResult]) -> tup
     insufficient = len(done) < MIN_CHECKS_DONE or known_w < MIN_WEIGHT_KNOWN or (total_w > 0 and known_w / total_w < MIN_KNOWN_RATIO and not contradicted)
     score: float | None = None if (insufficient or total_w == 0) else round(100 * earned / total_w, 1)
 
+    listing_confirmed = any(c.code == "OFFICIAL_MATCH" and c.status == PASS for c in done)
     if severe or risk == "high" and (score is None or score < 60):
         verdict = V_CONCERNS
     elif score is None:
         verdict = V_INSUFFICIENT
-    elif score >= 80 and any(c.code == "OFFICIAL_MATCH" and c.status == PASS for c in done):
+    elif score >= 80 and listing_confirmed:
         verdict = V_STRONG
     elif score >= 60:
         verdict = V_MIXED
+    elif listing_confirmed and not contradicted:
+        verdict = V_LIMITED
     elif score >= 40:
         verdict = V_WEAK
     else:
@@ -182,7 +186,7 @@ def automation_blocked(verdict: str, risk_level: str, score: float | None, cover
     """Return a reason string if this opportunity must not enter an automated application path, else None."""
     if risk_level in ("high", "severe"):
         return "Serious risk signals were found."
-    if verdict in (V_CONCERNS, V_INSUFFICIENT):
+    if verdict in (V_CONCERNS, V_INSUFFICIENT, V_LIMITED):
         return "The evidence is insufficient or shows significant concerns."
     if score is not None and score < min_score:
         return f"Credibility score is below your minimum of {min_score:g}."
