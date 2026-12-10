@@ -19,7 +19,7 @@ export type Profile = {
 
 export type ImportDraft = { id: string; status: string; method: string; warnings: string[]; extracted: Profile; degraded_reason: string };
 
-export type VerdictSummary = { id: string; score: number | null; verdict: string; coverage_done: number; coverage_total: number; risk_level: string; checked_at: string };
+export type VerdictSummary = { id: string; score: number | null; verdict: string; coverage_done: number; coverage_total: number; risk_level: string; risk_score?: number; coverage_pct?: number; availability?: string; explanation?: string; checked_at: string };
 export type Opportunity = {
   id: string; company: string; role: string; employment_type: string; location: string; work_mode: string; salary_text: string; deadline: string; description: string;
   source_type: string; source_url: string; application_url: string; ats: string; ats_board: string; recruiter_name: string; recruiter_email: string; company_domain: string;
@@ -36,7 +36,7 @@ export type AIReview = {
   reassuring: { quote: string; why: string }[]; dropped_unverifiable: number;
 };
 export type Verification = {
-  id: string; opportunity_id: string; score: number | null; verdict: string; coverage_done: number; coverage_total: number; risk_level: string; severe_override: boolean;
+  id: string; opportunity_id: string; score: number | null; verdict: string; coverage_done: number; coverage_total: number; risk_level: string; risk_score?: number; coverage_pct?: number; availability?: string; explanation?: string; severe_override: boolean;
   checks: Check[]; flags: Flag[]; evidence: Evidence[]; recommendations: string[]; providers_used: Record<string, string>; ai_review?: AIReview | null; checked_at: string; automation_blocked: string | null; disclaimer: string;
 };
 

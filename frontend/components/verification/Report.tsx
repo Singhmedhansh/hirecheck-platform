@@ -3,7 +3,7 @@
 import { AlertTriangle, CheckCircle2, CircleHelp, ExternalLink, MinusCircle, ShieldAlert, XCircle } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { Check, Evidence, Verification } from "@/lib/types";
-import { fmtDate, pretty, statusTone, verdictTone } from "@/lib/utils";
+import { fmtDate, normalizeVerdict, pretty, statusTone, verdictTone } from "@/lib/utils";
 import { Badge, Card, Meter, Notice, SectionTitle } from "../ui";
 
 const TIER: Record<number, string> = {
@@ -91,7 +91,9 @@ export function VerificationReport({ v }: { v: Verification }) {
             <p className="flex items-center gap-2 text-[13px] font-medium text-steel">
               <span aria-hidden className={`size-2.5 rounded-full ${dot}`} /> Credibility assessment
             </p>
-            <h2 className="mt-0.5 text-[26px] leading-tight font-semibold">{v.verdict}</h2>
+            <h2 className="mt-0.5 text-[26px] leading-tight font-semibold">{normalizeVerdict(v.verdict)}</h2>
+            {v.explanation && <p className="mt-2 text-[15px] text-ink">{v.explanation}</p>}
+            {v.availability === "expired" && <p className="mt-2 text-sm text-steel">This posting appears to be closed. That is different from being fake.</p>}
             <p className="mt-2 text-sm font-medium text-ink">
               {listingFound ? "Matching vacancy found" : "Vacancy still unconfirmed"}
             </p>
@@ -105,7 +107,7 @@ export function VerificationReport({ v }: { v: Verification }) {
             </p>
           </div>
           <div className="text-right">
-            <p className="text-[12.5px] text-steel">Evidence-support score</p>
+            <p className="text-[12.5px] text-steel">Credibility score</p>
             <p className="text-[44px] leading-none font-semibold tabular-nums">{v.score === null ? "—" : Math.round(v.score)}<span className="text-[18px] font-normal text-steel">{v.score === null ? "" : " / 100"}</span></p>
           </div>
         </div>
@@ -114,8 +116,9 @@ export function VerificationReport({ v }: { v: Verification }) {
             <p className="mb-1.5 flex justify-between text-[13.5px]"><span className="font-medium">Evidence coverage</span><span>{v.coverage_done} of {v.coverage_total} checks completed</span></p>
             <Meter value={v.coverage_done} max={Math.max(v.coverage_total, 1)} tone="blue" label="Evidence coverage" />
           </div>
-          <div className="flex items-center gap-2 text-[14px]">
-            <span className="font-medium">Risk signals:</span>
+          <div className="flex flex-wrap items-center gap-2 text-[14px]">
+            <span className="font-medium">Risk:</span>
+            {typeof v.risk_score === "number" && <span className="tabular-nums">{v.risk_score} / 100</span>}
             <Badge tone={v.risk_level === "none" ? "good" : v.risk_level === "low" ? "warn" : "risk"}>{v.risk_level === "none" ? "None found in the text" : pretty(v.risk_level)}</Badge>
           </div>
         </div>

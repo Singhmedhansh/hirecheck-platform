@@ -13,7 +13,7 @@ import { VerificationReport } from "@/components/verification/Report";
 import { ApiError, api, errorText } from "@/lib/api";
 import { keys, useOpportunities } from "@/lib/hooks";
 import type { Match, Opportunity, Verification } from "@/lib/types";
-import { timeAgo, verdictTone } from "@/lib/utils";
+import { normalizeVerdict, timeAgo, verdictTone } from "@/lib/utils";
 import { Badge } from "@/components/ui";
 
 type Mode = "text" | "url" | "upload" | "manual";
@@ -148,7 +148,7 @@ function VerifyInner() {
                       <p className="truncate text-[14px] font-medium">{o.role || "Untitled role"}</p>
                       <p className="truncate text-[12.5px] text-steel">{o.company || "Unknown employer"} · {timeAgo(o.created_at)}</p>
                       {o.is_demo && <Badge tone="blue" className="mt-1 mr-1">DEMO DATA</Badge>}
-                      {o.latest ? <Badge tone={verdictTone(o.latest.verdict, o.latest.risk_level)} className="mt-1">{o.latest.verdict}</Badge> : <Badge className="mt-1">Not verified</Badge>}
+                      {o.latest ? <Badge tone={verdictTone(o.latest.verdict, o.latest.risk_level)} className="mt-1">{normalizeVerdict(o.latest.verdict)}</Badge> : <Badge className="mt-1">Not verified</Badge>}
                     </button>
                   </li>
                 ))}

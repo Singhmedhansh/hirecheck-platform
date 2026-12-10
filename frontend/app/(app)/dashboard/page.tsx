@@ -8,7 +8,7 @@ import { Badge, Card, EmptyState, ErrorState, LoadingBlock, Meter, PageHeader, S
 import { api } from "@/lib/api";
 import { useApplications, useApprovals, useMe, useOpportunities, useProfile } from "@/lib/hooks";
 import type { Application, ProviderStatus } from "@/lib/types";
-import { fmtDate, pretty, timeAgo, verdictTone } from "@/lib/utils";
+import { fmtDate, pretty, normalizeVerdict, timeAgo, verdictTone } from "@/lib/utils";
 
 const TILES = [
   { href: "/verify", title: "Verify opportunities", body: "Check a job or internship’s credibility.", Icon: ShieldCheck },
@@ -60,7 +60,7 @@ export default function Overview() {
                       <Link href={`/verify?opportunity=${o.id}`} className="font-medium hover:underline">{o.role || "Untitled role"}</Link>
                       <p className="truncate text-[13.5px] text-steel">{o.company || "Unknown employer"} · {timeAgo(o.latest?.checked_at)}</p>
                     </div>
-                    <Badge tone={verdictTone(o.latest?.verdict, o.latest?.risk_level)}>{o.latest?.verdict}</Badge>
+                    <Badge tone={verdictTone(o.latest?.verdict, o.latest?.risk_level)}>{normalizeVerdict(o.latest?.verdict)}</Badge>
                   </li>
                 ))}
               </ul>

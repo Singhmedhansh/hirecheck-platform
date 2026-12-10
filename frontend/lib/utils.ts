@@ -38,14 +38,27 @@ export const toneClass: Record<Tone, string> = {
   blue: "bg-blue-soft text-blue",
 };
 
+/** Rows saved before the verdict vocabulary changed still carry the old strings. */
+const LEGACY_VERDICTS: Record<string, string> = {
+  "Strong supporting evidence found": "Strongly Supported",
+  "Mixed evidence — proceed carefully": "Likely Legitimate",
+  "Limited evidence — verify independently": "Likely Legitimate",
+  "Weak or conflicting evidence": "Caution Required",
+  "Significant concerns": "High Risk",
+  "Insufficient evidence": "Insufficient Evidence",
+};
+export const normalizeVerdict = (v: string | undefined | null): string => (v ? LEGACY_VERDICTS[v] ?? v : "");
+
 /** Verdict → tone. Insufficient evidence is deliberately neutral, never green. */
 export function verdictTone(verdict: string | undefined | null, risk?: string): Tone {
   if (risk === "severe" || risk === "high") return "risk";
-  switch (verdict) {
-    case "Strong supporting evidence found": return "good";
-    case "Mixed evidence — proceed carefully": return "warn";
-    case "Weak or conflicting evidence": return "orange";
-    case "Significant concerns": return "risk";
+  switch (normalizeVerdict(verdict)) {
+    case "Strongly Supported": return "good";
+    case "Likely Legitimate": return "good";
+    case "Caution Required": return "orange";
+    case "High Risk": return "risk";
+    // Incomplete or expired is never alarming: blue/neutral, not red.
+    case "Expired or Unavailable Opportunity": return "blue";
     default: return "neutral";
   }
 }

@@ -21,7 +21,7 @@ const opp = {
 };
 
 const verification = {
-  id: "v1", opportunity_id: "o1", score: 72, verdict: "Mixed evidence — proceed carefully", coverage_done: 5, coverage_total: 7, risk_level: "none", severe_override: false,
+  id: "v1", opportunity_id: "o1", score: 72, verdict: "Likely Legitimate", coverage_done: 5, coverage_total: 7, risk_level: "none", severe_override: false,
   checks: [{ code: "OFFICIAL_MATCH", label: "Official vacancy match", weight: 30, status: "PASS", detail: "Listed on the board." }], flags: [], evidence: [], recommendations: ["Check the careers page."],
   providers_used: { search: "not_configured" }, checked_at: "2026-11-23T08:00:00Z", automation_blocked: null, disclaimer: "Not a probability.",
 };
@@ -76,7 +76,7 @@ describe("Verify page", () => {
     setSearch("opportunity=o1");
     mockApi([{ match: /\/opportunities\?limit/, body: [opp] }, { match: /\/verification/, body: verification }, { method: "GET", match: /\/opportunities\/o1$/, body: { ...opp, reviewed: true } }]);
     renderWithProviders(<VerifyPage />);
-    expect(await screen.findByText("Mixed evidence — proceed carefully", { selector: "h2" })).toBeInTheDocument();
+    expect(await screen.findByText("Likely Legitimate", { selector: "h2" })).toBeInTheDocument();
     expect(screen.getByText("5 of 7 checks completed")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Compare with my profile/ })).toBeInTheDocument();
   });
@@ -280,7 +280,7 @@ describe("Approval queue", () => {
 
 const app = (over = {}) => ({
   id: "app1", opportunity_id: "o1", company: "Acme Robotics", role: "Backend Engineer Intern", location: "Bengaluru", source: "greenhouse", status: "HANDOFF_READY", submission_mode: "handoff", external_id: "", official_url: "https://acme.example/careers/1",
-  resume_version_id: "rv1", cover_letter_id: "cl1", email_draft_id: null, credibility_score: 72, credibility_verdict: "Mixed evidence — proceed carefully", match_score: 81, applied_at: null, followup_at: null, notes: "", updated_at: "2026-11-23T08:00:00Z", created_at: "2026-11-23T08:00:00Z",
+  resume_version_id: "rv1", cover_letter_id: "cl1", email_draft_id: null, credibility_score: 72, credibility_verdict: "Likely Legitimate", match_score: 81, applied_at: null, followup_at: null, notes: "", updated_at: "2026-11-23T08:00:00Z", created_at: "2026-11-23T08:00:00Z",
   status_note: "Prepared. You still need to submit on the employer's site, then confirm here.", answers: { needs_your_confirmation: ["Only you can answer work authorisation."] }, timeline: [{ actor: "user", event: "handoff_ready", detail: "https://acme.example/careers/1", at: "2026-11-23T08:00:00Z" }], approvals: [], ...over,
 });
 

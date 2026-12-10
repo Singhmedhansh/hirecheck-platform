@@ -12,7 +12,7 @@ import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, LoadingBlock, 
 import { ApiError, api, errorText } from "@/lib/api";
 import { keys, useProfile } from "@/lib/hooks";
 import type { DiscoverResult, Opportunity, Source } from "@/lib/types";
-import { csv, pretty, timeAgo, verdictTone } from "@/lib/utils";
+import { csv, normalizeVerdict, pretty, timeAgo, verdictTone } from "@/lib/utils";
 
 const schema = z.object({
   keywords: z.string(),
@@ -132,7 +132,7 @@ function Result({ o, onTrack }: { o: Opportunity; onTrack: () => void }) {
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Badge tone="neutral">Source: {pretty(o.source_type)}</Badge>
-        <Badge tone={o.latest ? verdictTone(o.latest.verdict, o.latest.risk_level) : "neutral"}>{o.latest ? o.latest.verdict : "Not verified yet"}</Badge>
+        <Badge tone={o.latest ? verdictTone(o.latest.verdict, o.latest.risk_level) : "neutral"}>{o.latest ? normalizeVerdict(o.latest.verdict) : "Not verified yet"}</Badge>
         <span className="text-[12.5px] text-steel">Found {timeAgo(o.created_at)}</span>
       </div>
       {o.warnings.length > 0 && <p className="mt-2 text-[13px] text-warn">{o.warnings[0]}</p>}

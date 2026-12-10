@@ -2,10 +2,10 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { VerificationReport } from "@/components/verification/Report";
 import type { Verification } from "@/lib/types";
-import { fmtDate, parseApiDate, statusTone, timeAgo, verdictTone } from "@/lib/utils";
+import { normalizeVerdict, fmtDate, parseApiDate, statusTone, timeAgo, verdictTone } from "@/lib/utils";
 
 const base: Verification = {
-  id: "v1", opportunity_id: "o1", score: 72, verdict: "Mixed evidence — proceed carefully", coverage_done: 5, coverage_total: 7, risk_level: "none", severe_override: false,
+  id: "v1", opportunity_id: "o1", score: 72, verdict: "Likely Legitimate", coverage_done: 5, coverage_total: 7, risk_level: "none", severe_override: false,
   checks: [
     { code: "OFFICIAL_MATCH", label: "Official vacancy match", weight: 30, status: "PASS", detail: "Listed on the employer board." },
     { code: "REPUTATION", label: "Independent reputation evidence", weight: 10, status: "UNKNOWN", detail: "No search provider is configured." },
@@ -25,7 +25,7 @@ describe("VerificationReport", () => {
   });
 
   it("shows a dash, not a number, when there is insufficient evidence", () => {
-    render(<VerificationReport v={{ ...base, score: null, verdict: "Insufficient evidence", coverage_done: 2 }} />);
+    render(<VerificationReport v={{ ...base, score: null, verdict: "Insufficient Evidence", coverage_done: 2 }} />);
     expect(screen.getByText("—")).toBeInTheDocument();
     expect(screen.getByText(/No score is shown because too few checks/i)).toBeInTheDocument();
     expect(screen.getByText(/not a sign the job is fake/i)).toBeInTheDocument();
@@ -103,9 +103,9 @@ describe("VerificationReport", () => {
 
 describe("tones", () => {
   it("never colours insufficient evidence as a positive verdict", () => {
-    expect(verdictTone("Insufficient evidence")).toBe("neutral");
-    expect(verdictTone("Strong supporting evidence found")).toBe("good");
-    expect(verdictTone("Strong supporting evidence found", "severe")).toBe("risk");
+    expect(verdictTone("Insufficient Evidence")).toBe("neutral");
+    expect(verdictTone("Strongly Supported")).toBe("good");
+    expect(verdictTone("Strongly Supported", "severe")).toBe("risk");
   });
   it("keeps handoff separate from submitted", () => {
     expect(statusTone("HANDOFF_READY")).toBe("blue");
@@ -126,5 +126,15 @@ describe("API timestamps", () => {
     const naive = new Date().toISOString().replace("Z", "");
     expect(timeAgo(naive)).toBe("just now");
     expect(fmtDate(null)).toBe("");
+  });
+});
+
+describe("verdict vocabulary", () => {
+  it("maps legacy stored verdicts and keeps incomplete or expired results out of red", () => {
+    expect(normalizeVerdict("Significant concerns")).toBe("High Risk");
+    expect(normalizeVerdict("Mixed evidence — proceed carefully")).toBe("Likely Legitimate");
+    expect(verdictTone("Insufficient Evidence")).toBe("neutral");
+    expect(verdictTone("Expired or Unavailable Opportunity")).toBe("blue");
+    expect(verdictTone("High Risk")).toBe("risk");
   });
 });

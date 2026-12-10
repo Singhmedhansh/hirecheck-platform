@@ -53,6 +53,10 @@ class VerdictSummary(BaseModel):
     coverage_done: int
     coverage_total: int
     risk_level: str
+    risk_score: int = 0
+    coverage_pct: int = 0
+    availability: str = "unknown"
+    explanation: str = ""
     checked_at: datetime
 
 
@@ -126,6 +130,10 @@ class VerificationOut(BaseModel):
     coverage_done: int
     coverage_total: int
     risk_level: str
+    risk_score: int = 0
+    coverage_pct: int = 0
+    availability: str = "unknown"
+    explanation: str = ""
     severe_override: bool
     checks: list[CheckOut]
     flags: list[FlagOut]

@@ -58,6 +58,10 @@ class VerificationRun(Base, IdMixin):
     coverage_total: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     risk_level: Mapped[str] = mapped_column(String(20), default="none", nullable=False)  # none/low/medium/high/severe
     severe_override: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    risk_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)  # 0-100, separate from credibility
+    coverage_pct: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    availability: Mapped[str] = mapped_column(String(20), default="unknown", nullable=False)  # available/expired/unknown
+    explanation: Mapped[str] = mapped_column(Text, default="", nullable=False)
     checks: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     recommendations: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     providers_used: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
