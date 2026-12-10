@@ -1,6 +1,6 @@
 {
   "base": "https://hirecheck-platform.vercel.app",
-  "started": "2026-12-10T07:34:26.023Z",
+  "started": "2026-12-10T07:45:56.528Z",
   "consoleErrors": [
     {
       "label": "desktop",
@@ -10,12 +10,12 @@
     {
       "label": "desktop",
       "text": "Failed to load resource: the server responded with a status of 404 ()",
-      "url": "https://hirecheck-platform.vercel.app/verify?opportunity=b408b8009871480ca7aeb43f4d7281bf"
+      "url": "https://hirecheck-platform.vercel.app/verify?opportunity=0c966fd6bc29431aa60e64ade0bb34f1"
     },
     {
       "label": "desktop",
       "text": "Failed to load resource: the server responded with a status of 404 ()",
-      "url": "https://hirecheck-platform.vercel.app/verify?opportunity=f723d75f67d14a978f10890b92045263"
+      "url": "https://hirecheck-platform.vercel.app/verify?opportunity=011d5b104e3046fcb8377d950ee94aca"
     },
     {
       "label": "mobile",
@@ -25,103 +25,138 @@
     {
       "label": "mobile",
       "text": "Failed to load resource: the server responded with a status of 404 ()",
-      "url": "https://hirecheck-platform.vercel.app/verify?opportunity=2532dc3dee9c482488ac0ab1661163cd"
+      "url": "https://hirecheck-platform.vercel.app/verify?opportunity=fd84e613e5e84a42b5d305d2fb82af16"
     },
     {
       "label": "mobile",
       "text": "Failed to load resource: the server responded with a status of 404 ()",
-      "url": "https://hirecheck-platform.vercel.app/verify?opportunity=7f532d4ede4b4ea589c3c53377855ba8"
+      "url": "https://hirecheck-platform.vercel.app/verify?opportunity=7de337a9c5554a918ed1dfd4fefcf2da"
     }
   ],
   "failedRequests": [
     {
       "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/_next/static/immutable/chunks/195cj94m_k9jh.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/_next/static/immutable/chunks/114eiqbl5qwc7.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/dashboard?_rsc=j79Vj4yH5aoiafxS",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/verify?_rsc=j79Vj4yH5aoiafxS",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/discover?_rsc=j79Vj4yH5aoiafxS",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/profile?_rsc=j79Vj4yH5aoiafxS",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/opportunities/0c966fd6bc29431aa60e64ade0bb34f1/verification",
+      "status": 404
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/opportunities/011d5b104e3046fcb8377d950ee94aca/verification",
+      "status": 404
+    },
+    {
+      "label": "mobile",
       "url": "https://hirecheck-platform.vercel.app/signup?_rsc=5CB68i4pnAekjehf",
       "failure": "net::ERR_ABORTED"
     },
     {
-      "label": "desktop",
-      "url": "https://hirecheck-platform.vercel.app/login?_rsc=w7y6nB6E5Nueb3gD",
+      "label": "mobile",
+      "url": "https://hirecheck-platform.vercel.app/_next/static/immutable/chunks/3-jtxgdmaj88u.js",
       "failure": "net::ERR_ABORTED"
     },
     {
-      "label": "desktop",
-      "url": "https://hirecheck-platform.vercel.app/?_rsc=8nTjltbQWvg6NcbE",
+      "label": "mobile",
+      "url": "https://hirecheck-platform.vercel.app/_next/static/immutable/chunks/3m39otb0mmscq.js",
       "failure": "net::ERR_ABORTED"
     },
     {
-      "label": "desktop",
+      "label": "mobile",
+      "url": "https://hirecheck-platform.vercel.app/_next/static/immutable/chunks/0cks434-zili2.js",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "mobile",
       "url": "https://hirecheck-platform.vercel.app/api/v1/auth/me",
       "status": 401
     },
     {
-      "label": "desktop",
+      "label": "mobile",
       "url": "https://hirecheck-platform.vercel.app/api/v1/opportunities?limit=200",
       "failure": "net::ERR_ABORTED"
     },
     {
-      "label": "desktop",
+      "label": "mobile",
       "url": "https://hirecheck-platform.vercel.app/api/v1/approvals?status=PENDING",
       "failure": "net::ERR_ABORTED"
     },
     {
-      "label": "desktop",
+      "label": "mobile",
       "url": "https://hirecheck-platform.vercel.app/api/v1/applications",
       "failure": "net::ERR_ABORTED"
     },
     {
-      "label": "desktop",
+      "label": "mobile",
       "url": "https://hirecheck-platform.vercel.app/api/v1/applications/reminders?days=7",
       "failure": "net::ERR_ABORTED"
     },
     {
-      "label": "desktop",
+      "label": "mobile",
       "url": "https://hirecheck-platform.vercel.app/api/v1/providers/status",
       "failure": "net::ERR_ABORTED"
     },
     {
-      "label": "desktop",
-      "url": "https://hirecheck-platform.vercel.app/resume-studio?_rsc=j79Vj4yH5aoiafxS",
+      "label": "mobile",
+      "url": "https://hirecheck-platform.vercel.app/discover?_rsc=CUX4z_xDvEszYveb",
       "failure": "net::ERR_ABORTED"
     },
     {
-      "label": "desktop",
-      "url": "https://hirecheck-platform.vercel.app/outreach?_rsc=j79Vj4yH5aoiafxS",
+      "label": "mobile",
+      "url": "https://hirecheck-platform.vercel.app/resume-studio?_rsc=uIRa1WICw9PuG-LC",
       "failure": "net::ERR_ABORTED"
     },
     {
-      "label": "desktop",
-      "url": "https://hirecheck-platform.vercel.app/agent?_rsc=j79Vj4yH5aoiafxS",
+      "label": "mobile",
+      "url": "https://hirecheck-platform.vercel.app/verify?_rsc=veGEjKX0zHhGmmkY",
       "failure": "net::ERR_ABORTED"
     },
     {
-      "label": "desktop",
-      "url": "https://hirecheck-platform.vercel.app/approvals?_rsc=j79Vj4yH5aoiafxS",
+      "label": "mobile",
+      "url": "https://hirecheck-platform.vercel.app/outreach?_rsc=IKw_0uYf9DxSmdky",
       "failure": "net::ERR_ABORTED"
     },
     {
-      "label": "desktop",
-      "url": "https://hirecheck-platform.vercel.app/api/v1/opportunities/b408b8009871480ca7aeb43f4d7281bf/verification",
-      "status": 404
-    },
-    {
-      "label": "desktop",
-      "url": "https://hirecheck-platform.vercel.app/api/v1/opportunities/f723d75f67d14a978f10890b92045263/verification",
+      "label": "mobile",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/opportunities/fd84e613e5e84a42b5d305d2fb82af16/verification",
       "status": 404
     },
     {
       "label": "mobile",
-      "url": "https://hirecheck-platform.vercel.app/api/v1/auth/me",
-      "status": 401
-    },
-    {
-      "label": "mobile",
-      "url": "https://hirecheck-platform.vercel.app/api/v1/opportunities/2532dc3dee9c482488ac0ab1661163cd/verification",
-      "status": 404
-    },
-    {
-      "label": "mobile",
-      "url": "https://hirecheck-platform.vercel.app/api/v1/opportunities/7f532d4ede4b4ea589c3c53377855ba8/verification",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/opportunities/7de337a9c5554a918ed1dfd4fefcf2da/verification",
       "status": 404
     }
   ],
@@ -130,7 +165,7 @@
       "label": "desktop",
       "name": "landing",
       "ok": true,
-      "ms": 834,
+      "ms": 4467,
       "info": {
         "horizontalOverflowPx": 0
       }
@@ -139,7 +174,7 @@
       "label": "desktop",
       "name": "signup",
       "ok": true,
-      "ms": 12208,
+      "ms": 12122,
       "info": {
         "url": "https://hirecheck-platform.vercel.app/dashboard"
       }
@@ -148,7 +183,7 @@
       "label": "desktop",
       "name": "verify-genuine",
       "ok": true,
-      "ms": 12190,
+      "ms": 10603,
       "info": {
         "verdict": "Assistant System Engineer freshers",
         "coverage": "3 of 6 checks completed"
@@ -158,7 +193,7 @@
       "label": "desktop",
       "name": "verify-scam",
       "ok": true,
-      "ms": 8592,
+      "ms": 6258,
       "info": {
         "verdict": "data entry",
         "coverage": "2 of 6 checks completed"
@@ -168,7 +203,7 @@
       "label": "desktop",
       "name": "page-dashboard",
       "ok": true,
-      "ms": 1910,
+      "ms": 3973,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -179,7 +214,7 @@
       "label": "desktop",
       "name": "page-discover",
       "ok": true,
-      "ms": 2573,
+      "ms": 2648,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -190,7 +225,7 @@
       "label": "desktop",
       "name": "page-profile",
       "ok": true,
-      "ms": 2493,
+      "ms": 2445,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -201,7 +236,7 @@
       "label": "desktop",
       "name": "page-resume-studio",
       "ok": true,
-      "ms": 2000,
+      "ms": 2678,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -212,7 +247,7 @@
       "label": "desktop",
       "name": "page-outreach",
       "ok": true,
-      "ms": 2149,
+      "ms": 2627,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -223,7 +258,7 @@
       "label": "desktop",
       "name": "page-agent",
       "ok": true,
-      "ms": 2019,
+      "ms": 2345,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -234,7 +269,7 @@
       "label": "desktop",
       "name": "page-approvals",
       "ok": true,
-      "ms": 2205,
+      "ms": 2250,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -245,7 +280,7 @@
       "label": "desktop",
       "name": "page-applications",
       "ok": true,
-      "ms": 2250,
+      "ms": 2378,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -256,7 +291,7 @@
       "label": "desktop",
       "name": "page-settings",
       "ok": true,
-      "ms": 2674,
+      "ms": 2593,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -267,7 +302,7 @@
       "label": "mobile",
       "name": "landing",
       "ok": true,
-      "ms": 1429,
+      "ms": 1041,
       "info": {
         "horizontalOverflowPx": 0
       }
@@ -276,7 +311,7 @@
       "label": "mobile",
       "name": "signup",
       "ok": true,
-      "ms": 11062,
+      "ms": 11400,
       "info": {
         "url": "https://hirecheck-platform.vercel.app/dashboard"
       }
@@ -285,7 +320,7 @@
       "label": "mobile",
       "name": "verify-genuine",
       "ok": true,
-      "ms": 15592,
+      "ms": 9141,
       "info": {
         "verdict": "Assistant System Engineer freshers",
         "coverage": "3 of 6 checks completed"
@@ -295,7 +330,7 @@
       "label": "mobile",
       "name": "verify-scam",
       "ok": true,
-      "ms": 10638,
+      "ms": 8275,
       "info": {
         "verdict": "data entry",
         "coverage": "2 of 6 checks completed"
@@ -305,7 +340,7 @@
       "label": "mobile",
       "name": "page-dashboard",
       "ok": true,
-      "ms": 2716,
+      "ms": 1965,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -316,7 +351,7 @@
       "label": "mobile",
       "name": "page-discover",
       "ok": true,
-      "ms": 2263,
+      "ms": 2039,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -327,7 +362,7 @@
       "label": "mobile",
       "name": "page-profile",
       "ok": true,
-      "ms": 2425,
+      "ms": 1543,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -338,7 +373,7 @@
       "label": "mobile",
       "name": "page-resume-studio",
       "ok": true,
-      "ms": 1742,
+      "ms": 1744,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -349,7 +384,7 @@
       "label": "mobile",
       "name": "page-outreach",
       "ok": true,
-      "ms": 1688,
+      "ms": 1955,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -360,7 +395,7 @@
       "label": "mobile",
       "name": "page-agent",
       "ok": true,
-      "ms": 1754,
+      "ms": 1521,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -371,7 +406,7 @@
       "label": "mobile",
       "name": "page-approvals",
       "ok": true,
-      "ms": 1756,
+      "ms": 1374,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -382,7 +417,7 @@
       "label": "mobile",
       "name": "page-applications",
       "ok": true,
-      "ms": 2261,
+      "ms": 1753,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -393,7 +428,7 @@
       "label": "mobile",
       "name": "page-settings",
       "ok": true,
-      "ms": 2192,
+      "ms": 1592,
       "info": {
         "http": 200,
         "overflowPx": 0,
@@ -401,5 +436,5 @@
       }
     }
   ],
-  "finished": "2026-12-10T07:36:18.700Z"
+  "finished": "2026-12-10T07:47:40.123Z"
 }
