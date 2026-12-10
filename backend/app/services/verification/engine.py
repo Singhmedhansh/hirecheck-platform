@@ -514,7 +514,7 @@ async def check_identity(o: OpportunityInput, deps: VerifyDeps, ctx: Context) ->
     known = list(dict.fromkeys(d for d in known if d))
     supplied = registrable(o.company_domain) if o.company_domain else ""
     for k in known:
-        if supplied and supplied != k and is_lookalike(supplied, k):
+        if supplied and supplied != k and supplied not in known and is_lookalike(supplied, k):
             ctx.independent_domains.add(k)
             ev.append(EvidenceDraft(code, "Look-alike of a known employer domain", "dns", 3, f"{supplied} vs {k}", f"{supplied} imitates {k}, the known domain of {resolved.canonical or o.company} (same name with different spelling, added words or another extension).", "", False))
             return CheckResult(code, FAIL, f"The domain {supplied} looks like an imitation of {k}, the known domain of {resolved.canonical or o.company}. Do not share information or payments there.", ev)
@@ -768,6 +768,10 @@ async def verify_opportunity(o: OpportunityInput, deps: VerifyDeps) -> Verificat
         flags = flags + ai.flags
     if ctx.impersonation_reported and not any(f.rule_code == "IMPERSONATION_REPORTED" for f in flags):
         flags.append(RiskFlagResult("IMPERSONATION_REPORTED", "low", o.company, f"Public pages report that scammers use {o.company}'s name. This does not concern the opportunity itself; confirm the recruiter's email domain and the application link belong to the employer."))
+    for chk in (identity, contact):
+        look = next((e for e in chk.evidence if e.title.lower().startswith("look-alike")), None)
+        if chk.status == FAIL and look and not any(f.rule_code == "LOOKALIKE_DOMAIN" for f in flags):
+            flags.append(RiskFlagResult("LOOKALIKE_DOMAIN", "severe", look.excerpt, "A domain in this opportunity imitates the employer's real domain. That is how impersonation looks, even when the underlying vacancy is real. Use only contact details taken from the employer's own website."))
     risk = check_process_risk(flags, text_for_rules)
 
     checks = [official, identity, contact, detail, reputation, completeness, risk]

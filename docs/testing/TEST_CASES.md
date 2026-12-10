@@ -1,0 +1,12 @@
+# Test cases (selected, with where they live)
+- Anti-scam warning text is not scored as a scam; real fee/OTP/AnyDesk requests still flag: `test_false_positive_regressions.py`.
+- tcs.com matches Tata Consultancy Services; `tcs-hiring.in` does not: same file.
+- Employer impersonation warning, lone complaint, syndicated copies are not adverse: same file.
+- Closed posting reads Expired; all providers failing reads Insufficient, not fraud: same file.
+- Three dimensions present; six-verdict vocabulary: same file.
+- Official government fee in an official notice is not flagged: `test_scoring_and_verification.py`.
+- Cyrillic homoglyph domain detected: entity/regression tests and benchmark S06.
+- Duplicate outreach send happens once; approval required: `test_resume_and_outreach.py`.
+- Isolation between accounts: `test_auth_and_isolation.py`, E2E 8.
+- Verdict legacy mapping and tones: `frontend/tests/report.test.tsx`.
+- Benchmark gate: `test_benchmark_gate.py`.

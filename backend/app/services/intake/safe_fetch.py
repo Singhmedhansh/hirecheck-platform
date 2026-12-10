@@ -153,8 +153,16 @@ class SafeFetcher:
                 ip_host = f"[{ip}]" if ":" in ip else ip
                 netloc = f"{ip_host}:{port}" if parts.port else ip_host
                 target = parts._replace(netloc=netloc).geturl()
-                headers = {"Host": parts.netloc.split("@")[-1], "User-Agent": "HireCheckBot/1.0 (+candidate verification)", "Accept": "text/html,application/json,application/pdf;q=0.8,*/*;q=0.1"}
-                ext = {"sni_hostname": host} if scheme == "https" else {}
+                host_header = parts.netloc.split("@")[-1]
+                try:
+                    host_header.encode("ascii")
+                except UnicodeEncodeError:  # internationalised domain: send the punycode form on the wire
+                    try:
+                        host_header = host.encode("idna").decode("ascii") + (f":{parts.port}" if parts.port else "")
+                    except UnicodeError:
+                        raise FetchBlocked("That website address is not valid.", "bad_url")
+                headers = {"Host": host_header, "User-Agent": "HireCheckBot/1.0 (+candidate verification)", "Accept": "text/html,application/json,application/pdf;q=0.8,*/*;q=0.1"}
+                ext = {"sni_hostname": host_header.rsplit(":", 1)[0] if parts.port else host_header} if scheme == "https" else {}
                 try:
                     async with client.stream("GET", target, headers=headers, extensions=ext) as resp:
                         if resp.status_code in (301, 302, 303, 307, 308):

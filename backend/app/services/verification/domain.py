@@ -81,8 +81,8 @@ def is_lookalike(candidate: str, official: str) -> bool:
         return True
     # short names: official label plus a recruitment word (acme-careers, jobsacme, acmehr)
     if len(ol) >= 3 and ol in cl:
-        rest = re.sub(r"[-_]", "", cl.replace(ol, "", 1))
-        if rest in _RECRUIT_WORDS:
+        parts = [t for t in re.split(r"[-_]", cl.replace(ol, "", 1)) if t]
+        if parts and all(t in _RECRUIT_WORDS for t in parts):  # tcs-careers-india, acmehr
             return True
     if len(ol) >= 6 and levenshtein(norm(cl), norm(ol)) <= 1:
         return True

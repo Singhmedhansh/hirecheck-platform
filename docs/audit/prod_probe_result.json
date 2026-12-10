@@ -1,0 +1,405 @@
+{
+  "base": "https://hirecheck-platform.vercel.app",
+  "started": "2026-12-10T07:34:26.023Z",
+  "consoleErrors": [
+    {
+      "label": "desktop",
+      "text": "Failed to load resource: the server responded with a status of 401 ()",
+      "url": "https://hirecheck-platform.vercel.app/signup"
+    },
+    {
+      "label": "desktop",
+      "text": "Failed to load resource: the server responded with a status of 404 ()",
+      "url": "https://hirecheck-platform.vercel.app/verify?opportunity=b408b8009871480ca7aeb43f4d7281bf"
+    },
+    {
+      "label": "desktop",
+      "text": "Failed to load resource: the server responded with a status of 404 ()",
+      "url": "https://hirecheck-platform.vercel.app/verify?opportunity=f723d75f67d14a978f10890b92045263"
+    },
+    {
+      "label": "mobile",
+      "text": "Failed to load resource: the server responded with a status of 401 ()",
+      "url": "https://hirecheck-platform.vercel.app/signup"
+    },
+    {
+      "label": "mobile",
+      "text": "Failed to load resource: the server responded with a status of 404 ()",
+      "url": "https://hirecheck-platform.vercel.app/verify?opportunity=2532dc3dee9c482488ac0ab1661163cd"
+    },
+    {
+      "label": "mobile",
+      "text": "Failed to load resource: the server responded with a status of 404 ()",
+      "url": "https://hirecheck-platform.vercel.app/verify?opportunity=7f532d4ede4b4ea589c3c53377855ba8"
+    }
+  ],
+  "failedRequests": [
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/signup?_rsc=5CB68i4pnAekjehf",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/login?_rsc=w7y6nB6E5Nueb3gD",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/?_rsc=8nTjltbQWvg6NcbE",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/opportunities?limit=200",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/approvals?status=PENDING",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/applications",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/applications/reminders?days=7",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/providers/status",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/resume-studio?_rsc=j79Vj4yH5aoiafxS",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/outreach?_rsc=j79Vj4yH5aoiafxS",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/agent?_rsc=j79Vj4yH5aoiafxS",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/approvals?_rsc=j79Vj4yH5aoiafxS",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/opportunities/b408b8009871480ca7aeb43f4d7281bf/verification",
+      "status": 404
+    },
+    {
+      "label": "desktop",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/opportunities/f723d75f67d14a978f10890b92045263/verification",
+      "status": 404
+    },
+    {
+      "label": "mobile",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/auth/me",
+      "status": 401
+    },
+    {
+      "label": "mobile",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/opportunities/2532dc3dee9c482488ac0ab1661163cd/verification",
+      "status": 404
+    },
+    {
+      "label": "mobile",
+      "url": "https://hirecheck-platform.vercel.app/api/v1/opportunities/7f532d4ede4b4ea589c3c53377855ba8/verification",
+      "status": 404
+    }
+  ],
+  "steps": [
+    {
+      "label": "desktop",
+      "name": "landing",
+      "ok": true,
+      "ms": 834,
+      "info": {
+        "horizontalOverflowPx": 0
+      }
+    },
+    {
+      "label": "desktop",
+      "name": "signup",
+      "ok": true,
+      "ms": 12208,
+      "info": {
+        "url": "https://hirecheck-platform.vercel.app/dashboard"
+      }
+    },
+    {
+      "label": "desktop",
+      "name": "verify-genuine",
+      "ok": true,
+      "ms": 12190,
+      "info": {
+        "verdict": "Assistant System Engineer freshers",
+        "coverage": "3 of 6 checks completed"
+      }
+    },
+    {
+      "label": "desktop",
+      "name": "verify-scam",
+      "ok": true,
+      "ms": 8592,
+      "info": {
+        "verdict": "data entry",
+        "coverage": "2 of 6 checks completed"
+      }
+    },
+    {
+      "label": "desktop",
+      "name": "page-dashboard",
+      "ok": true,
+      "ms": 1910,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/dashboard"
+      }
+    },
+    {
+      "label": "desktop",
+      "name": "page-discover",
+      "ok": true,
+      "ms": 2573,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/discover"
+      }
+    },
+    {
+      "label": "desktop",
+      "name": "page-profile",
+      "ok": true,
+      "ms": 2493,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/profile"
+      }
+    },
+    {
+      "label": "desktop",
+      "name": "page-resume-studio",
+      "ok": true,
+      "ms": 2000,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/resume-studio"
+      }
+    },
+    {
+      "label": "desktop",
+      "name": "page-outreach",
+      "ok": true,
+      "ms": 2149,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/outreach"
+      }
+    },
+    {
+      "label": "desktop",
+      "name": "page-agent",
+      "ok": true,
+      "ms": 2019,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/agent"
+      }
+    },
+    {
+      "label": "desktop",
+      "name": "page-approvals",
+      "ok": true,
+      "ms": 2205,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/approvals"
+      }
+    },
+    {
+      "label": "desktop",
+      "name": "page-applications",
+      "ok": true,
+      "ms": 2250,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/applications"
+      }
+    },
+    {
+      "label": "desktop",
+      "name": "page-settings",
+      "ok": true,
+      "ms": 2674,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/settings"
+      }
+    },
+    {
+      "label": "mobile",
+      "name": "landing",
+      "ok": true,
+      "ms": 1429,
+      "info": {
+        "horizontalOverflowPx": 0
+      }
+    },
+    {
+      "label": "mobile",
+      "name": "signup",
+      "ok": true,
+      "ms": 11062,
+      "info": {
+        "url": "https://hirecheck-platform.vercel.app/dashboard"
+      }
+    },
+    {
+      "label": "mobile",
+      "name": "verify-genuine",
+      "ok": true,
+      "ms": 15592,
+      "info": {
+        "verdict": "Assistant System Engineer freshers",
+        "coverage": "3 of 6 checks completed"
+      }
+    },
+    {
+      "label": "mobile",
+      "name": "verify-scam",
+      "ok": true,
+      "ms": 10638,
+      "info": {
+        "verdict": "data entry",
+        "coverage": "2 of 6 checks completed"
+      }
+    },
+    {
+      "label": "mobile",
+      "name": "page-dashboard",
+      "ok": true,
+      "ms": 2716,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/dashboard"
+      }
+    },
+    {
+      "label": "mobile",
+      "name": "page-discover",
+      "ok": true,
+      "ms": 2263,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/discover"
+      }
+    },
+    {
+      "label": "mobile",
+      "name": "page-profile",
+      "ok": true,
+      "ms": 2425,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/profile"
+      }
+    },
+    {
+      "label": "mobile",
+      "name": "page-resume-studio",
+      "ok": true,
+      "ms": 1742,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/resume-studio"
+      }
+    },
+    {
+      "label": "mobile",
+      "name": "page-outreach",
+      "ok": true,
+      "ms": 1688,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/outreach"
+      }
+    },
+    {
+      "label": "mobile",
+      "name": "page-agent",
+      "ok": true,
+      "ms": 1754,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/agent"
+      }
+    },
+    {
+      "label": "mobile",
+      "name": "page-approvals",
+      "ok": true,
+      "ms": 1756,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/approvals"
+      }
+    },
+    {
+      "label": "mobile",
+      "name": "page-applications",
+      "ok": true,
+      "ms": 2261,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/applications"
+      }
+    },
+    {
+      "label": "mobile",
+      "name": "page-settings",
+      "ok": true,
+      "ms": 2192,
+      "info": {
+        "http": 200,
+        "overflowPx": 0,
+        "url": "https://hirecheck-platform.vercel.app/settings"
+      }
+    }
+  ],
+  "finished": "2026-12-10T07:36:18.700Z"
+}

@@ -88,7 +88,7 @@ test("2. verify a demo job message and read the evidence report", async () => {
   goodUrl = page.url();
   await page.getByRole("button", { name: "Verify opportunity" }).click();
   await expect(page.getByText(/\d of \d checks completed/)).toBeVisible();
-  await expect(page.getByText("Evidence-support score", { exact: true })).toBeVisible();
+  await expect(page.getByText("Credibility score", { exact: true })).toBeVisible();
   await expect(page.getByText(/not a probability/i).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Evidence ledger" })).toBeVisible();
   await expect(page.getByText("Tier 1 · Official source").first()).toBeVisible();

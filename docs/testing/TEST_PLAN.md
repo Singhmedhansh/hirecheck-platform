@@ -1,0 +1,3 @@
+# Test plan
+Layers: backend unit (rules, entity resolution, scoring, regressions), backend integration (auth, isolation, verification, resume, outreach, agent, tracker), frontend unit (Vitest), Playwright E2E against a fixture server (8 journeys: signup/onboarding, verify genuine, scam held back, match + resume export, outreach approval, agent hand-off, tracker states, cross-account isolation), production probe (signup, verify, all pages, desktop and mobile), and an offline labelled benchmark (47 cases). Third-party sites are never automated; fixtures stand in for them.
+Commands: `cd backend && .venv/Scripts/python -m pytest`; `cd frontend && npx vitest run && npx tsc --noEmit && npx playwright test`; `cd backend && python -m benchmark.run_benchmark --split dev`.

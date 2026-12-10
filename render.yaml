@@ -2,7 +2,7 @@
 #
 # DATABASE: Render's free tier has no persistent disk, so the default SQLite file is wiped on every deploy and
 # every idle sleep (~15 min), which deletes all accounts and sessions. Set DATABASE_URL (below) to a hosted
-# Postgres such as Supabase or Neon and accounts persist. A postgres:// URL is accepted as is.
+# Postgres such as Neon or Render Postgres and accounts persist. A postgres:// URL is accepted as is.
 # With a paid instance you can instead add a disk ({ name: hirecheck-data, mountPath: /var/data, sizeGB: 1 })
 # and set DATABASE_URL=sqlite:////var/data/hirecheck.db.
 # Run exactly ONE instance (the worker runs inside the API process).
@@ -32,7 +32,7 @@ services:
         sync: false
       - key: APP_SECRET_KEY
         generateValue: true
-      # Hosted Postgres connection string, e.g. the Supabase "Session pooler" URL. Without it, data is lost on restart.
+      # Hosted Postgres connection string, e.g. a Neon or Render Postgres URL. Without it, data is lost on restart.
       - key: DATABASE_URL
         sync: false
       # Platform AI / search keys. Leave blank to run on the built-in rules and templates.
