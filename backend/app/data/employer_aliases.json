@@ -1,0 +1,32 @@
+{
+  "_note": "Hints used to GENERATE candidate official domains for entity resolution. A hint never approves anything by itself: the domain must still resolve, its website must mention the employer, and a look-alike check must pass. Add entries here, not in code.",
+  "_kinds": "private | government | recruitment_agency",
+  "employers": [
+    {"canonical": "Tata Consultancy Services", "aliases": ["TCS", "Tata Consultancy"], "domains": ["tcs.com"], "kind": "private"},
+    {"canonical": "Infosys", "aliases": ["Infosys Limited", "Infosys Ltd"], "domains": ["infosys.com"], "kind": "private"},
+    {"canonical": "Wipro", "aliases": ["Wipro Limited", "Wipro Ltd"], "domains": ["wipro.com"], "kind": "private"},
+    {"canonical": "HCLTech", "aliases": ["HCL Technologies", "HCL Tech", "HCL"], "domains": ["hcltech.com"], "kind": "private"},
+    {"canonical": "Tech Mahindra", "aliases": ["TechM", "Tech Mahindra Limited"], "domains": ["techmahindra.com"], "kind": "private"},
+    {"canonical": "LTIMindtree", "aliases": ["LTI Mindtree", "Larsen & Toubro Infotech", "L&T Infotech"], "domains": ["ltimindtree.com"], "kind": "private"},
+    {"canonical": "Larsen & Toubro", "aliases": ["L&T", "Larsen and Toubro"], "domains": ["larsentoubro.com"], "kind": "private"},
+    {"canonical": "IBM", "aliases": ["International Business Machines", "International Business Machines Corporation"], "domains": ["ibm.com"], "kind": "private"},
+    {"canonical": "Microsoft", "aliases": ["Microsoft Corporation", "Microsoft India"], "domains": ["microsoft.com"], "kind": "private"},
+    {"canonical": "Google", "aliases": ["Google LLC", "Google India", "Alphabet"], "domains": ["google.com", "careers.google.com"], "kind": "private"},
+    {"canonical": "Amazon", "aliases": ["Amazon.com", "Amazon Development Centre", "Amazon Web Services", "AWS"], "domains": ["amazon.jobs", "amazon.com", "aws.amazon.com"], "kind": "private"},
+    {"canonical": "Meta", "aliases": ["Meta Platforms", "Facebook"], "domains": ["meta.com", "metacareers.com"], "kind": "private"},
+    {"canonical": "Accenture", "aliases": ["Accenture Solutions", "Accenture plc"], "domains": ["accenture.com"], "kind": "private"},
+    {"canonical": "Cognizant", "aliases": ["Cognizant Technology Solutions", "CTS"], "domains": ["cognizant.com"], "kind": "private"},
+    {"canonical": "Capgemini", "aliases": ["Capgemini Technology Services"], "domains": ["capgemini.com"], "kind": "private"},
+    {"canonical": "Deloitte", "aliases": ["Deloitte Touche Tohmatsu", "Deloitte India"], "domains": ["deloitte.com"], "kind": "private"},
+    {"canonical": "JPMorgan Chase", "aliases": ["JPMorgan Chase & Co.", "J.P. Morgan", "JPMC"], "domains": ["jpmorganchase.com", "jpmorgan.com"], "kind": "private"},
+    {"canonical": "State Bank of India", "aliases": ["SBI"], "domains": ["sbi.co.in", "sbi.bank.in"], "kind": "government"},
+    {"canonical": "Indian Space Research Organisation", "aliases": ["ISRO"], "domains": ["isro.gov.in"], "kind": "government"},
+    {"canonical": "Defence Research and Development Organisation", "aliases": ["DRDO"], "domains": ["drdo.gov.in"], "kind": "government"},
+    {"canonical": "Union Public Service Commission", "aliases": ["UPSC"], "domains": ["upsc.gov.in"], "kind": "government"},
+    {"canonical": "Staff Selection Commission", "aliases": ["SSC"], "domains": ["ssc.gov.in", "ssc.nic.in"], "kind": "government"},
+    {"canonical": "Institute of Banking Personnel Selection", "aliases": ["IBPS"], "domains": ["ibps.in"], "kind": "government"},
+    {"canonical": "Randstad", "aliases": ["Randstad India"], "domains": ["randstad.com", "randstad.in"], "kind": "recruitment_agency"},
+    {"canonical": "Adecco", "aliases": ["Adecco India"], "domains": ["adecco.com", "adeccoindia.com"], "kind": "recruitment_agency"},
+    {"canonical": "TeamLease", "aliases": ["TeamLease Services"], "domains": ["teamlease.com"], "kind": "recruitment_agency"}
+  ]
+}

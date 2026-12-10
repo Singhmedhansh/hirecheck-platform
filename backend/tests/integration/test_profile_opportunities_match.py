@@ -102,7 +102,7 @@ def test_scam_text_is_flagged_with_traceable_evidence(user_client, world):
     o = user_client.post("/api/v1/opportunities", json={"text": SCAM_TEXT}).json()
     assert o["reviewed"] is False  # the user must see/correct extracted fields first
     v = user_client.post(f"/api/v1/opportunities/{o['id']}/verify").json()
-    assert v["risk_level"] == "severe" and v["verdict"] == "Significant concerns" and v["automation_blocked"]
+    assert v["risk_level"] == "severe" and v["verdict"] == "High Risk" and v["automation_blocked"]
     codes = {f["rule_code"]: f for f in v["flags"]}
     assert {"PAYMENT_TO_PERSONAL_ACCOUNT", "GUARANTEED_SELECTION", "SENSITIVE_CREDENTIAL_REQUEST"} <= set(codes)
     assert all(f["matched_text"] and f["explanation"] and f["heuristic"] for f in v["flags"])
@@ -141,7 +141,7 @@ def test_manual_entry_always_works_with_no_keys(user_client, world):
 def test_thin_unknown_company_is_insufficient_not_fraudulent(user_client, world):
     o = user_client.post("/api/v1/opportunities/manual", json={"company": "Nova Labs", "role": "Analyst"}).json()
     v = user_client.post(f"/api/v1/opportunities/{o['id']}/verify").json()
-    assert v["verdict"] == "Insufficient evidence" and v["score"] is None and v["risk_level"] == "none"
+    assert v["verdict"] == "Insufficient Evidence" and v["score"] is None and v["risk_level"] == "none"
     assert not any(c["status"] == "FAIL" for c in v["checks"] if c["code"] not in ("COMPLETENESS",))
 
 

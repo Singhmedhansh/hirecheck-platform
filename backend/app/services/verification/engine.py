@@ -19,13 +19,15 @@ from datetime import datetime, timezone
 
 from email_validator import EmailNotValidError, validate_email
 
-from ...providers.ats.base import AtsError, JobPosting, make_reader, parse_ats_url
+from ...providers.ats.base import ATS_HOST_MARKERS, AtsError, JobPosting, make_reader, parse_ats_url
 from ...providers.llm.router import LLMRouter
 from ...providers.search.base import SearchOutcome, SearchRouter
 from ...rules.risk_rules import FREE_MAIL_DOMAINS, RiskFlagResult, RuleContext, evaluate_rules, parse_amounts, top_severity
 from ..intake.extract import extract_from_html
 from ..intake.safe_fetch import FetchBlocked, FetchResult, SafeFetcher
 from .ai_review import AIReviewResult, ai_review, drop_duplicates
+from .entity import company_key, resolve_employer
+from .reputation import classify_results, is_official
 from .domain import (
     DnsLookup,
     domain_matches_company,
@@ -60,12 +62,24 @@ MIN_WEIGHT_KNOWN = 30
 # concerns", which would treat Unknown as a failure. Real contradictions and risk signals are unaffected.
 MIN_KNOWN_RATIO = 0.4
 
-V_STRONG = "Strong supporting evidence found"
-V_MIXED = "Mixed evidence — proceed carefully"
-V_WEAK = "Weak or conflicting evidence"
-V_CONCERNS = "Significant concerns"
-V_INSUFFICIENT = "Insufficient evidence"
-V_LIMITED = "Vacancy found, other details unconfirmed"
+# The six verdicts shown to users. Constant names are kept from earlier versions so stored references still resolve.
+V_STRONG = "Strongly Supported"
+V_MIXED = "Likely Legitimate"
+V_LIMITED = "Likely Legitimate"  # a confirmed vacancy whose other details are unconfirmed (the explanation says so)
+V_WEAK = "Caution Required"
+V_CONCERNS = "High Risk"
+V_INSUFFICIENT = "Insufficient Evidence"
+V_EXPIRED = "Expired or Unavailable Opportunity"
+LEGACY_VERDICTS = {  # verdict strings written by earlier versions, mapped for display and gating of old records
+    "Strong supporting evidence found": V_STRONG,
+    "Mixed evidence — proceed carefully": V_MIXED,
+    "Vacancy found, other details unconfirmed": V_LIMITED,
+    "Weak or conflicting evidence": V_WEAK,
+    "Significant concerns": V_CONCERNS,
+    "Insufficient evidence": V_INSUFFICIENT,
+}
+
+_CLOSED_RE = re.compile(r"\b(?:no\s+longer\s+(?:accepting|available|open|active)|(?:position|vacancy|role|job|posting|requisition)\s+(?:has\s+been\s+|is\s+|was\s+)?(?:filled|closed|expired|removed|withdrawn)|applications?\s+(?:are\s+|have\s+been\s+)?closed|this\s+(?:job|posting|opportunity)\s+(?:is\s+)?(?:closed|expired|no\s+longer))", re.I)
 
 
 @dataclass
@@ -133,6 +147,10 @@ class VerificationReport:
     recommendations: list[str]
     providers_used: dict = field(default_factory=dict)
     ai_review: dict | None = None  # the AI second opinion (summary, verified signals), None when it was not requested
+    risk_score: int = 0  # 0-100, strength and severity of ADVERSE evidence (separate from credibility and coverage)
+    coverage_pct: int = 0  # 0-100, share of the applicable verification weight that could actually be checked
+    availability: str = "unknown"  # available | expired | unknown (separate from credibility)
+    explanation: str = ""
 
     @property
     def evidence(self) -> list[EvidenceDraft]:
@@ -146,10 +164,11 @@ class VerifyDeps:
     dns: DnsLookup = field(default_factory=DnsLookup)
     ats_client: object | None = None  # httpx.AsyncClient for tests
     llm: LLMRouter | None = None  # when set, an AI second opinion on the ad's wording is added (see ai_review.py)
+    identity_cache: object | None = None  # optional: .get(key) -> list[str] of verified domains, .put(key, canonical, domain)
 
 
 # ======================= scoring (pure) =======================
-def compute_score(checks: list[CheckResult], flags: list[RiskFlagResult]) -> tuple[float | None, str, int, int, str, bool]:
+def compute_score(checks: list[CheckResult], flags: list[RiskFlagResult], availability: str = "unknown") -> tuple[float | None, str, int, int, str, bool]:
     applicable = [c for c in checks if c.status != NA]
     done = [c for c in applicable if c.status != UNKNOWN]
     total_w = sum(c.weight for c in applicable)
@@ -179,7 +198,54 @@ def compute_score(checks: list[CheckResult], flags: list[RiskFlagResult]) -> tup
         verdict = V_CONCERNS
     if risk == "high" and verdict == V_STRONG:
         verdict = V_MIXED
+    # A closed or removed vacancy is a statement about availability, not about whether the employer is genuine.
+    if availability == "expired" and risk not in ("high", "severe") and verdict not in (V_CONCERNS,):
+        verdict = V_EXPIRED
     return score, verdict, len(done), len(applicable), risk, severe
+
+
+_SEV_POINTS = {"info": 0, "low": 8, "medium": 25, "high": 55, "severe": 90}
+
+
+def risk_score(checks: list[CheckResult], flags: list[RiskFlagResult]) -> int:
+    """0-100 adverse-evidence strength. Starts from the worst rule signal and adds weight-proportional contradictions.
+
+    Unavailable checks add nothing: missing evidence is not adverse evidence.
+    """
+    base = max((_SEV_POINTS.get(f.severity, 0) for f in flags), default=0)
+    extra_flags = sum(_SEV_POINTS.get(f.severity, 0) for f in flags) - base
+    contradictions = sum(c.weight for c in checks if c.status == FAIL and c.weight > 0)
+    concerns = sum(c.weight for c in checks if c.status == CONCERN and c.weight > 0)
+    return int(min(100, base + min(15, extra_flags // 3) + contradictions * 0.9 + concerns * 0.25))
+
+
+def coverage_pct(checks: list[CheckResult]) -> int:
+    applicable = [c for c in checks if c.status != NA and c.weight > 0]
+    total = sum(c.weight for c in applicable)
+    known = sum(c.weight for c in applicable if c.status != UNKNOWN)
+    return int(round(100 * known / total)) if total else 0
+
+
+def explain(verdict: str, score, cov: int, risk: int, checks: list[CheckResult], flags: list[RiskFlagResult], availability: str) -> str:
+    """A plain-language, evidence-grounded reason for the verdict. Built from check statuses only (no model output)."""
+    by = {c.code: c for c in checks}
+    parts: list[str] = []
+    idn, off = by["EMPLOYER_IDENTITY"], by["OFFICIAL_MATCH"]
+    parts.append({PASS: "Employer identity is supported by its official website.", CONCERN: "Employer identity could only be partly confirmed.", FAIL: "Employer identity could not be confirmed: the website does not exist or does not match.", UNKNOWN: "Employer identity could not be checked with the evidence available."}.get(idn.status, ""))
+    if availability == "expired":
+        parts.append("The vacancy appears to be closed or removed, which says nothing about the employer's honesty.")
+    else:
+        parts.append({PASS: "The specific vacancy was matched on an official source.", CONCERN: "A related posting exists, but it differs from this one.", FAIL: "The vacancy contradicts the official source.", UNKNOWN: "The specific vacancy could not be independently matched."}.get(off.status, ""))
+    serious = [f for f in flags if f.severity in ("high", "severe")]
+    if serious:
+        parts.append("Confirmed warning signs in the text: " + ", ".join(f.rule_code for f in serious) + ".")
+    elif any(f.severity in ("low", "medium") for f in flags):
+        parts.append("Minor warning signs were found in the text; none is conclusive.")
+    else:
+        parts.append("No confirmed fraudulent indicators were identified.")
+    if cov < 60:
+        parts.append(f"Only {cov}% of the applicable checks could be completed, so further verification is recommended.")
+    return " ".join(p for p in parts if p)
 
 
 def automation_blocked(verdict: str, risk_level: str, score: float | None, coverage_done: int, coverage_total: int, *, min_score: float = 0, min_coverage_ratio: float = 0) -> str | None:
@@ -233,6 +299,8 @@ class Context:
         self.search_provider = ""
         self.company_site_ok = False
         self.notes: list[str] = []
+        self.availability = "unknown"  # available | expired | unknown
+        self.impersonation_reported = False  # public warnings that scammers use this employer's name
 
 
 async def check_official_match(o: OpportunityInput, deps: VerifyDeps, ctx: Context) -> CheckResult:
@@ -246,14 +314,29 @@ async def check_official_match(o: OpportunityInput, deps: VerifyDeps, ctx: Conte
     parsed = parse_ats_url(o.application_url) or parse_ats_url(o.source_url)
     if parsed and not provider:
         provider, board, job_id = parsed
-    if provider in ("greenhouse", "lever") and board:
+    if provider in ("greenhouse", "lever", "ashby", "smartrecruiters") and board:
         reader = make_reader(provider, board, client=deps.ats_client)
         try:
-            posting = await reader.get_job(job_id) if job_id else None
-            if posting is None and job_id:
-                return CheckResult(code, CONCERN, "That exact posting could not be found on the job board. It may have closed or the link may be wrong.")
+            try:
+                posting = await reader.get_job(job_id) if job_id else None
+            except AtsError as e:
+                if e.kind != "not_found" or not job_id:
+                    raise
+                posting = None
+                # The link is dead. If the board itself still loads, the posting was most likely closed or removed:
+                # that is availability information, not evidence against the employer.
+                try:
+                    listing = await reader.list_jobs(o.role)
+                except AtsError:
+                    listing = None
+                if listing is not None:
+                    ctx.availability = "expired"
+                    ev.append(EvidenceDraft(code, f"{provider.title()} posting no longer listed", "ats_board", 1, "", "The board '" + board + "' is online but no longer lists this posting, so it was most likely closed or removed.", "", None, "not_found"))
+                    return CheckResult(code, UNKNOWN, "The job board is online but no longer lists this posting, so the vacancy was most likely closed or removed. That says nothing about whether the employer is genuine.", ev)
+                ev.append(EvidenceDraft(code, f"{provider.title()} posting not found", "ats_board", 1, "", "The job id in the link is not on this board and the board could not be read.", "", None, "not_found"))
+                return CheckResult(code, UNKNOWN, "The posting could not be found and the job board could not be read. Check the employer's own careers page.", ev)
             if posting is None:
-                jobs = await reader.list_jobs()
+                jobs = await reader.list_jobs(o.role)
                 hit = _jobs_matching(jobs, o.role)
                 posting = hit[0][0] if hit else None
                 listing_complete = True
@@ -261,30 +344,38 @@ async def check_official_match(o: OpportunityInput, deps: VerifyDeps, ctx: Conte
                 listing_complete = False
             if posting:
                 ratio = title_match_ratio(o.role, posting.title)
-                if not domain_matches_company(f"{board}.com", o.company):
+                try:
+                    board_company = await reader.board_name() if hasattr(reader, "board_name") else ""
+                except AtsError:
+                    board_company = ""
+                tied = domain_matches_company(f"{board}.com", o.company) or (bool(board_company) and company_key(board_company) == company_key(o.company)) or (
+                    bool(board_company) and bool(set(resolve_employer(board_company).aliases) & set(resolve_employer(o.company).aliases)))
+                if board_company and not tied and not domain_matches_company(f"{board}.com", o.company):
                     ev.append(EvidenceDraft(code, f"{provider.title()} job board: {posting.title}", "ats_board", 3, posting.title,
-                                            f"A posting exists, but the board name could not be tied to {o.company}.", posting.url, None))
-                    return CheckResult(code, CONCERN, f"A posting exists, but HireCheck could not tie the board to {o.company}. Find the posting through the employer’s own careers site.", ev)
+                                            f"A posting exists, but the board belongs to '{board_company}', not {o.company}.", posting.url, False))
+                    return CheckResult(code, CONCERN, f"A posting exists, but the job board belongs to '{board_company}', which does not match {o.company}. Find the posting through the employer's own careers site.", ev)
+                if not tied:
+                    ev.append(EvidenceDraft(code, f"{provider.title()} job board: {posting.title}", "ats_board", 3, posting.title,
+                                            f"A posting exists on the public {provider.title()} board '{board}', but nothing ties that board to {o.company}. Employers often use a board name that differs from their brand.", posting.url, None))
+                    return CheckResult(code, UNKNOWN, f"A posting exists, but HireCheck could not confirm that the board '{board}' belongs to {o.company}. This is not a warning sign by itself; confirm on the employer's own careers site.", ev)
                 ctx.official_posting = posting
                 ctx.official_text = posting.description
                 ctx.official_fee_amounts |= set(parse_amounts(posting.description))
                 host = host_of(posting.url)
-                if host and not any(h in host for h in ("greenhouse.io", "lever.co")):
+                if host and not any(h in host for h in ATS_HOST_MARKERS):
                     ctx.independent_domains.add(registrable(host))
+                ctx.availability = "available"
                 ev.append(EvidenceDraft(code, f"{provider.title()} job board: {posting.title}", "ats_board", 1,
                                         _snippet(posting.description, o.role) or posting.title,
-                                        f"The role appears on the {provider.title()} job board '{board}' (title match {ratio:.0%}). The board is the employer's public posting channel; confirm the board belongs to {o.company}.",
+                                        f"The role appears on the {provider.title()} job board '{board}' (title match {ratio:.0%}), and the board is tied to {o.company}. Hosting on a third-party recruiting platform is normal and is not penalised.",
                                         posting.url, True))
                 if ratio >= 0.8:
                     return CheckResult(code, PASS, f"This exact role is published on the {provider.title()} job board '{board}'.", ev)
                 return CheckResult(code, CONCERN, f"A similar role exists on the {provider.title()} board but the title differs ('{posting.title}').", ev)
             if listing_complete:
-                ev.append(EvidenceDraft(code, f"{provider.title()} board '{board}' read", "ats_board", 1, "", f"The board was read but no posting matching '{o.role}' was listed. It may be closed or titled differently.", "", False))
-                return CheckResult(code, CONCERN, f"The role was not found on the {provider.title()} job board '{board}'. It may have closed.", ev)
+                ev.append(EvidenceDraft(code, f"{provider.title()} board '{board}' read", "ats_board", 1, "", f"The board was read but no posting matching '{o.role}' was listed. It may be closed or titled differently.", "", None))
+                return CheckResult(code, UNKNOWN, f"The role was not found on the {provider.title()} job board '{board}'. It may have closed or be titled differently; that does not mean it is fake.", ev)
         except AtsError as e:
-            if e.kind == "not_found" and job_id:
-                ev.append(EvidenceDraft(code, f"{provider.title()} posting not found", "ats_board", 1, "", "The job id in the link is not on this board (it may have been closed or the link is wrong).", "", False, "not_found"))
-                return CheckResult(code, CONCERN, "The link points to a posting that is not on the employer's job board (it may be closed or mistyped).", ev)
             ev.append(EvidenceDraft(code, f"{provider.title()} board unavailable", "ats_board", 1, "", str(e), "", None, e.kind))
 
     # 2) The employer's own careers page on a domain tied to the employer
@@ -303,6 +394,10 @@ async def check_official_match(o: OpportunityInput, deps: VerifyDeps, ctx: Conte
                 continue
             text, hints = extract_from_html(res.text, res.url)
             ratio = max(title_match_ratio(o.role, text), title_match_ratio(o.role, hints.get("role_title") or ""))
+            if o.application_url and same_org_domain(res.url, o.application_url) and res.url.rstrip("/") == o.application_url.rstrip("/") and _CLOSED_RE.search(text[:6000]):
+                ctx.availability = "expired"
+                ev.append(EvidenceDraft(code, f"Posting page on {dom}", "official_career_page", 2, _snippet(text, "closed") or text[:140], "The employer's own page for this posting says it is closed or no longer available.", res.url, None))
+                return CheckResult(code, UNKNOWN, "The employer's own page says this vacancy is closed or no longer available. That is an availability note, not a warning about the employer.", ev)
             name_ok = domain_matches_company(dom, o.company)
             tier = 1 if name_ok else 3
             if ratio >= 0.8:
@@ -346,26 +441,9 @@ async def check_official_match(o: OpportunityInput, deps: VerifyDeps, ctx: Conte
     return CheckResult(code, UNKNOWN, "No official source could be reached or searched for this role. Check the employer's own careers page directly.", ev)
 
 
-async def check_identity(o: OpportunityInput, deps: VerifyDeps, ctx: Context) -> CheckResult:
+async def _probe_domain(o: OpportunityInput, deps: VerifyDeps, ctx: Context, domain: str, ev: list[EvidenceDraft]) -> CheckResult:
+    """Corroborate one candidate domain for the employer: DNS, registration age (weak), and what the website says."""
     code = "EMPLOYER_IDENTITY"
-    if not o.company:
-        return CheckResult(code, UNKNOWN, "The employer name is missing.")
-    ev: list[EvidenceDraft] = []
-    domain = registrable(o.company_domain) if o.company_domain else ""
-    if not domain and ctx.official_domain:
-        domain = ctx.official_domain
-    if not domain and deps.search.any_configured:
-        out = await deps.search.search(f"{o.company} official website", limit=6)
-        ctx.search_ran, ctx.search_provider = True, out.provider or ctx.search_provider
-        for r in out.results:
-            h = registrable(host_of(r.url))
-            if domain_matches_company(h, o.company):
-                domain = h
-                ev.append(EvidenceDraft(code, r.title, "search_snippet", 3, r.snippet, f"Search suggests {h} is the employer's website (a lead, not proof).", r.url, True))
-                break
-    if not domain:
-        return CheckResult(code, UNKNOWN, "No website could be tied to this employer, so its identity could not be corroborated.", ev)
-
     a = await deps.dns.a_records(domain)
     if a is None:
         ev.append(EvidenceDraft(code, f"DNS lookup for {domain}", "dns", 3, "", "The DNS lookup timed out.", "", None, "timeout"))
@@ -394,17 +472,83 @@ async def check_identity(o: OpportunityInput, deps: VerifyDeps, ctx: Context) ->
         return CheckResult(code, CONCERN if young is not None else UNKNOWN, f"{domain} resolves but its website could not be opened to confirm the employer's name." + (f" The domain was registered only about {young} days ago." if young is not None else ""), ev)
     text, hints = extract_from_html(site.text, site.url)
     blob = f"{hints.get('page_title','')} {hints.get('site_name','')} {text[:4000]}".lower()
-    toks = [t for t in re.findall(r"[a-z0-9]+", o.company.lower()) if len(t) > 2]
-    name_hit = bool(toks) and sum(1 for t in toks if t in blob) / len(toks) >= 0.6
-    if name_hit:
+    res_e = resolve_employer(o.company)
+    names = {n.lower() for n in {o.company, *res_e.aliases} if n}
+    hit_name = ""
+    for n in names:
+        toks = [t for t in re.findall(r"[a-z0-9]+", n) if len(t) > 2]
+        if toks and sum(1 for t in toks if t in blob) / len(toks) >= 0.6:
+            hit_name = n
+            break
+    if hit_name:
         ctx.company_site_ok = True
         ctx.independent_domains.add(domain) if domain_matches_company(domain, o.company) else None
-        ev.append(EvidenceDraft(code, f"Website {domain}", "company_site", 2, hints.get("page_title") or text[:140], f"The website at {domain} mentions {o.company}.", site.url, True))
+        ev.append(EvidenceDraft(code, f"Website {domain}", "company_site", 2, hints.get("page_title") or text[:140], f"The website at {domain} mentions {o.company}" + ("" if hit_name == o.company.lower() else f" (as '{hit_name}')") + ".", site.url, True))
+        if deps.identity_cache is not None and not young:
+            try:
+                deps.identity_cache.put(company_key(o.company), res_e.canonical or o.company, domain)
+            except Exception:  # pragma: no cover - a cache failure never changes a verdict
+                log.warning("identity cache write failed", exc_info=True)
         if young is not None:
             return CheckResult(code, CONCERN, f"{domain} shows the employer's name, but the domain was registered only about {young} days ago. New domains are not proof of a problem; check the company's wider presence.", ev)
         return CheckResult(code, PASS, f"The website at {domain} matches the employer's name.", ev)
     ev.append(EvidenceDraft(code, f"Website {domain}", "company_site", 3, hints.get("page_title") or text[:140], f"The website opened but does not clearly mention {o.company}.", site.url, False))
     return CheckResult(code, CONCERN, f"{domain} is reachable but its content does not clearly match {o.company}.", ev)
+
+
+async def check_identity(o: OpportunityInput, deps: VerifyDeps, ctx: Context) -> CheckResult:
+    code = "EMPLOYER_IDENTITY"
+    if not o.company:
+        return CheckResult(code, UNKNOWN, "The employer name is missing.")
+    ev: list[EvidenceDraft] = []
+    resolved = resolve_employer(o.company)
+    for w in resolved.warnings:
+        ev.append(EvidenceDraft(code, "Employer name characters", "listing", 4, o.company, w, "", False))
+    known: list[str] = []  # domains suggested by entity resolution or earlier verified lookups: hypotheses, corroborated below
+    if deps.identity_cache is not None:
+        try:
+            known += [registrable(d) for d in deps.identity_cache.get(company_key(o.company))]
+        except Exception:  # pragma: no cover
+            log.warning("identity cache read failed", exc_info=True)
+    known += [registrable(host_of(d)) for d in resolved.candidate_domains]
+    known = list(dict.fromkeys(d for d in known if d))
+    supplied = registrable(o.company_domain) if o.company_domain else ""
+    for k in known:
+        if supplied and supplied != k and is_lookalike(supplied, k):
+            ctx.independent_domains.add(k)
+            ev.append(EvidenceDraft(code, "Look-alike of a known employer domain", "dns", 3, f"{supplied} vs {k}", f"{supplied} imitates {k}, the known domain of {resolved.canonical or o.company} (same name with different spelling, added words or another extension).", "", False))
+            return CheckResult(code, FAIL, f"The domain {supplied} looks like an imitation of {k}, the known domain of {resolved.canonical or o.company}. Do not share information or payments there.", ev)
+    domain = supplied or ctx.official_domain
+    if not domain and known:
+        domain = known[0]
+        ev.append(EvidenceDraft(code, f"Known domain for {resolved.canonical or o.company}", "listing", 4, domain, f"{o.company} is a recognised employer name; {domain} is a candidate official domain to confirm, not proof.", "", None))
+    if not domain and deps.search.any_configured:
+        out = await deps.search.search(f"{o.company} official website", limit=6)
+        ctx.search_ran, ctx.search_provider = True, out.provider or ctx.search_provider
+        for r in out.results:
+            h = registrable(host_of(r.url))
+            if domain_matches_company(h, o.company):
+                domain = h
+                ev.append(EvidenceDraft(code, r.title, "search_snippet", 3, r.snippet, f"Search suggests {h} is the employer's website (a lead, not proof).", r.url, True))
+                break
+    if not domain:
+        return CheckResult(code, UNKNOWN, "No website could be tied to this employer, so its identity could not be corroborated.", ev)
+
+    result = await _probe_domain(o, deps, ctx, domain, ev)
+    if result.status == PASS:
+        return result
+    # The supplied domain did not corroborate the employer. If the employer is a recognised one, check its known domain:
+    # a different domain for a known employer is how impersonation looks, and is reported as a mismatch, not as Unknown.
+    for alt in [d for d in known if d != domain][:1]:
+        alt_ev: list[EvidenceDraft] = []
+        alt_res = await _probe_domain(o, deps, ctx, alt, alt_ev)
+        if alt_res.status == PASS:
+            ev.extend(alt_ev)
+            if supplied and supplied != alt:
+                ev.append(EvidenceDraft(code, "Different domain for a known employer", "listing", 3, f"{supplied} vs {alt}", f"{o.company} is confirmed at {alt}, but this advertisement points to {supplied}.", "", False))
+                return CheckResult(code, CONCERN, f"{o.company} is confirmed at {alt}, but this advertisement uses {supplied}. Confirm that {supplied} really belongs to the employer before sharing anything.", ev)
+            return alt_res
+    return result
 
 
 async def check_contact(o: OpportunityInput, deps: VerifyDeps, ctx: Context) -> CheckResult:
@@ -478,15 +622,16 @@ async def check_detail_consistency(o: OpportunityInput, deps: VerifyDeps, ctx: C
     return CheckResult(code, UNKNOWN, "The official source did not state details that can be compared.", ev)
 
 
-_COMPLAINT = re.compile(r"\b(scam|fraud|fake|cheat\w*|phishing|ripoff|rip-off|complaint\w*|blacklist\w*|beware|duped|extort\w*)\b", re.I)
-
-
 def reputation_query(o: OpportunityInput) -> str:
     return f'"{o.company}" recruitment scam OR fraud OR complaints'
 
 
 async def check_reputation(o: OpportunityInput, deps: VerifyDeps, ctx: Context, prefetch: "asyncio.Future[SearchOutcome] | None" = None) -> CheckResult:
-    """`prefetch` is the same search already started in the background, so a slow provider does not hold up the other checks."""
+    """`prefetch` is the same search already started in the background, so a slow provider does not hold up the other checks.
+
+    Results are classified first (see reputation.py): an employer's warning about impersonation, an employee grievance
+    and a lone anonymous allegation are not recruitment fraud by the employer. Copies of one story count once.
+    """
     code = "REPUTATION"
     if not o.company:
         return CheckResult(code, UNKNOWN, "The employer name is missing.")
@@ -497,28 +642,28 @@ async def check_reputation(o: OpportunityInput, deps: VerifyDeps, ctx: Context, 
     if not out.available:
         return CheckResult(code, UNKNOWN, out.message or "Search was unavailable.")
     own = ctx.independent_domains | ({registrable(o.company_domain)} if o.company_domain else set())
+    an = classify_results(out.results, o.company, own)
     ev: list[EvidenceDraft] = []
-    complaints, independent = [], []
-    cname = o.company.lower()
-    for r in out.results:
-        h = registrable(host_of(r.url))
-        if h in own:
-            continue
-        blob = f"{r.title} {r.snippet}"
-        name_toks = [t for t in re.findall(r"[a-z0-9]+", cname) if len(t) > 3]
-        mentions = cname in blob.lower() or (bool(name_toks) and all(t in blob.lower() for t in name_toks[:2]))
-        if not mentions:
-            continue
-        independent.append(r)
-        if _COMPLAINT.search(blob):
-            complaints.append(r)
-            ev.append(EvidenceDraft(code, r.title, "search_snippet", 4, r.snippet, "A public page mentions the employer together with scam/fraud wording. This is an allegation to investigate, not proof.", r.url, False))
-    if complaints:
-        return CheckResult(code, CONCERN, f"{len(complaints)} public page(s) mention {o.company} alongside scam or complaint wording. These are reports, not proof; read them and check dates and sources.", ev)
-    if len({registrable(host_of(r.url)) for r in independent}) >= 2:
-        for r in independent[:3]:
-            ev.append(EvidenceDraft(code, r.title, "search_snippet", 3, r.snippet, "An independent page mentions the employer without complaint wording.", r.url, True))
-        return CheckResult(code, PASS, "Independent pages mention the employer and none of the results carry scam or complaint wording. The absence of complaints is not proof of legitimacy.", ev)
+    warnings = an.of("impersonation_warning")
+    if warnings:
+        ctx.impersonation_reported = True
+        for it in warnings[:2]:
+            ev.append(EvidenceDraft(code, it.result.title, "search_snippet", 3, it.result.snippet, "A public page says scammers use this employer's name. That is a warning to verify the domain and recruiter, not evidence against the employer.", it.result.url, None))
+    clusters = an.allegation_clusters
+    for c in clusters[:3]:
+        it = c[0]
+        ev.append(EvidenceDraft(code, it.result.title, "search_snippet", 4, it.result.snippet, f"An allegation of recruitment misconduct naming the employer{' (repeated on ' + str(len(c)) + ' pages, counted once)' if len(c) > 1 else ''}. It is an unverified claim, not a finding.", it.result.url, False))
+    official = [c for c in clusters if any(is_official(i.domain) for i in c)]
+    if official or len(clusters) >= 2:
+        n = len(clusters)
+        return CheckResult(code, CONCERN, f"{n} independent public report(s) allege recruitment misconduct by {o.company}. These are reports, not proof; read them and check dates and sources.", ev)
+    if len(clusters) == 1:
+        return CheckResult(code, UNKNOWN, f"One public page alleges misconduct by {o.company}, but it is not corroborated by an independent source, so it is treated as inconclusive. Read it and judge the source.", ev)
+    if len(an.mention_domains) >= 2:
+        for it in [i for i in an.items if i.category in ("neutral", "grievance")][:3]:
+            ev.append(EvidenceDraft(code, it.result.title, "search_snippet", 3, it.result.snippet, "An independent page mentions the employer without recruitment-fraud wording.", it.result.url, True))
+        note = " Public warnings about scammers using the employer's name were also found, so double-check the recruiter's domain." if warnings else ""
+        return CheckResult(code, PASS, "Independent pages mention the employer and no corroborated report of recruitment misconduct was found. The absence of complaints is not proof of legitimacy." + note, ev)
     return CheckResult(code, UNKNOWN, "Too few independent pages were found to judge reputation. This does not mean the employer is untrustworthy.", ev)
 
 
@@ -538,7 +683,9 @@ def check_completeness(o: OpportunityInput) -> CheckResult:
         return CheckResult("COMPLETENESS", PASS, "The listing states most of what a candidate needs to trace it.", ev)
     if len(have) >= 3:
         return CheckResult("COMPLETENESS", CONCERN, "Some key details are missing: " + ", ".join(missing) + ".", ev)
-    return CheckResult("COMPLETENESS", FAIL, "The listing is too thin to trace. Missing: " + ", ".join(missing) + ".", ev)
+    # Short messages are normal (a forwarded recruiter note, a one-line post). Thin is a prompt to look for the full
+    # listing, not a contradiction, so it earns the partial rating rather than a failure.
+    return CheckResult("COMPLETENESS", CONCERN, "The listing is brief. Look for the full posting on the employer's site. Missing: " + ", ".join(missing) + ".", ev)
 
 
 def check_process_risk(flags: list[RiskFlagResult], text: str) -> CheckResult:
@@ -572,6 +719,8 @@ def build_recommendations(checks: list[CheckResult], flags: list[RiskFlagResult]
         recs.append("Open the employer's own careers page (type the address yourself) and look for this role.")
     if by["CONTACT_CONSISTENCY"].status in (CONCERN, FAIL):
         recs.append("Verify the recruiter on the company's website or LinkedIn page and reply only to an address on the company's domain.")
+    if verdict == V_EXPIRED:
+        recs.append("This vacancy looks closed. Check the employer's careers page for a newer posting before applying.")
     if verdict == V_INSUFFICIENT:
         recs.append("There is not enough public evidence yet. Add the employer's website or an official link, then run the check again.")
     if verdict in (V_STRONG, V_MIXED):
@@ -617,10 +766,12 @@ async def verify_opportunity(o: OpportunityInput, deps: VerifyDeps) -> Verificat
     if ai is not None:
         drop_duplicates(ai, flags, text_for_rules)  # the AI opinion adds to the rules, it does not repeat them
         flags = flags + ai.flags
+    if ctx.impersonation_reported and not any(f.rule_code == "IMPERSONATION_REPORTED" for f in flags):
+        flags.append(RiskFlagResult("IMPERSONATION_REPORTED", "low", o.company, f"Public pages report that scammers use {o.company}'s name. This does not concern the opportunity itself; confirm the recruiter's email domain and the application link belong to the employer."))
     risk = check_process_risk(flags, text_for_rules)
 
     checks = [official, identity, contact, detail, reputation, completeness, risk]
-    score, verdict, done, total, risk_level, severe = compute_score(checks, flags)
+    score, verdict, done, total, risk_level, severe = compute_score(checks, flags, ctx.availability)
     providers = {"search": ctx.search_provider or ("not_configured" if not deps.search.any_configured else "not_used")}
     if ai is not None:
         providers["ai"] = f"{ai.provider}:{ai.model}" if ai.status == "ok" else ai.status
@@ -628,4 +779,6 @@ async def verify_opportunity(o: OpportunityInput, deps: VerifyDeps) -> Verificat
         score=score, verdict=verdict, coverage_done=done, coverage_total=total, risk_level=risk_level, severe_override=severe,
         checks=checks, flags=flags, recommendations=build_recommendations(checks, flags, verdict),
         providers_used=providers, ai_review=ai.to_dict() if ai is not None else None,
+        risk_score=risk_score(checks, flags), coverage_pct=coverage_pct(checks), availability=ctx.availability,
+        explanation=explain(verdict, score, coverage_pct(checks), risk_score(checks, flags), checks, flags, ctx.availability),
     )

@@ -65,6 +65,49 @@ _OFFICIAL_PORTAL_RE = re.compile(r"(official\s+(?:website|portal)|online\s+(?:th
 FREE_MAIL_DOMAINS = {"gmail.com", "yahoo.com", "yahoo.in", "yahoo.co.in", "outlook.com", "hotmail.com", "live.com", "rediffmail.com", "proton.me", "protonmail.com", "icloud.com", "aol.com", "ymail.com", "mail.com", "zoho.com"}
 
 
+# ---- warning / negation context --------------------------------------------------------------------
+# "Never share your OTP", "we do not charge any registration fee" and "applying does not guarantee selection" are
+# the OPPOSITE of the request they mention. A rule only fires on a mention that is not inside such a sentence.
+_NEGATOR = re.compile(
+    r"\b(?:never|not|no|without|cannot|can't|won't|don't|doesn't|didn't|neither|nor|avoid|refrain|"
+    r"beware|warning|warn(?:s|ed)?|caution|alert|be\s+aware|stay\s+away|report)\b",
+    re.I,
+)
+_SCAM_TOPIC = re.compile(r"\b(?:fraud(?:ulent)?|scams?|scammers?|fake|phishing|impersonat\w*|spoof\w*)\b", re.I)
+_NOT_A_NEGATION = re.compile(r"\b(?:do\s*n[o']t|don't|never|not)\s+(?:to\s+)?miss\b|\bnot\s+to\s+be\s+missed\b|\bno\s+later\s+than\b", re.I)
+_AFTER_NEG = re.compile(r"^\W*(?:is|are|will\s+be|shall\s+be)?\s*(?:not|never)\b", re.I)
+_SENT_END = ".!?\n;"
+
+
+def _sentence(text: str, m: re.Match[str]) -> tuple[str, int]:
+    s = max((text.rfind(c, 0, m.start()) for c in _SENT_END), default=-1) + 1
+    ends = [i for i in (text.find(c, m.end()) for c in _SENT_END) if i != -1]
+    e = min(ends) if ends else len(text)
+    return text[s:e], m.start() - s
+
+
+def is_warning_context(text: str, m: re.Match[str]) -> bool:
+    """True when the matched request sits inside a sentence that warns against it or denies it."""
+    sent, at = _sentence(text, m)
+    before = _NOT_A_NEGATION.sub(" ", sent[:at][-90:])
+    if _NEGATOR.search(before):
+        return True
+    if _AFTER_NEG.match(text[m.end(): m.end() + 40]):
+        return True
+    return bool(_SCAM_TOPIC.search(sent)) and bool(_NEGATOR.search(sent))
+
+
+def _live(rx: re.Pattern[str], text: str) -> tuple[re.Match[str] | None, bool]:
+    """First match of `rx` that is NOT a warning/denial, and whether any match was a warning."""
+    warned = False
+    for m in rx.finditer(text):
+        if is_warning_context(text, m):
+            warned = True
+            continue
+        return m, warned
+    return None, warned
+
+
 def _span(text: str, m: re.Match[str], pad: int = 0) -> str:
     s, e = max(0, m.start() - pad), min(len(text), m.end() + pad)
     return _WS.sub(" ", text[s:e]).strip()[:200]
@@ -92,8 +135,9 @@ def evaluate_rules(text: str, ctx: RuleContext | None = None) -> list[RiskFlagRe
     def add(code, sev, m, why, pad=0):
         flags.append(RiskFlagResult(code, sev, _span(t, m, pad), why))
 
-    personal = _PERSONAL_PAY_RE.search(t)
-    fee = _FEE_RE.search(t)
+    warned_any = False
+    personal, w = _live(_PERSONAL_PAY_RE, t); warned_any |= w
+    fee, w = _live(_FEE_RE, t); warned_any |= w
     official_channel = _OFFICIAL_PORTAL_RE.search(t)
 
     if personal:
@@ -117,21 +161,25 @@ def evaluate_rules(text: str, ctx: RuleContext | None = None) -> list[RiskFlagRe
                 else "The message asks for an upfront fee. Most private employers do not charge candidates to apply, train or join. Do not pay until the employer confirms it through its official website."
             )
             add("UPFRONT_FEE_REQUESTED", sev, fee, why, 30)
-    m = _GUARANTEE_RE.search(t)
+    m, w = _live(_GUARANTEE_RE, t); warned_any |= w
     if m:
         add("GUARANTEED_SELECTION", "high", m, "Guaranteed selection or placement is a common sign of a fake offer. Real hiring cannot guarantee an outcome before assessing you.", 20)
-    m = _NO_INTERVIEW_RE.search(t)
+    m, w = _live(_NO_INTERVIEW_RE, t); warned_any |= w
     if m:
         add("NO_SELECTION_PROCESS", "high", m, "The message says there is no interview, test or selection process. Genuine roles assess candidates before offering.", 20)
-    m = _SENSITIVE_RE.search(t)
+    m, w = _live(_SENSITIVE_RE, t); warned_any |= w
     if m:
         add("SENSITIVE_CREDENTIAL_REQUEST", "severe", m, "The message asks for an OTP, PIN, password, card or banking credential. No employer needs these to hire you.", 20)
-    m = _ID_DOCS_RE.search(t)
+    m, w = _live(_ID_DOCS_RE, t); warned_any |= w
     if m:
         add("EARLY_IDENTITY_DOCUMENTS", "medium", m, "Identity or bank documents are requested. Share these only after a verified offer, through the employer's official channel.", 20)
-    m = _REMOTE_ACCESS_RE.search(t)
+    m, w = _live(_REMOTE_ACCESS_RE, t); warned_any |= w
     if m:
         add("REMOTE_ACCESS_OR_APP_INSTALL", "severe", m, "The message asks you to install a remote-access or unknown app. Do not do this for a job application.", 20)
+    if warned_any and not flags:
+        wm = next((x for rx in (_SENSITIVE_RE, _FEE_RE, _GUARANTEE_RE, _REMOTE_ACCESS_RE, _PERSONAL_PAY_RE) for x in rx.finditer(t) if is_warning_context(t, x)), None)
+        if wm:
+            add("SCAM_WARNING_PRESENT", "info", wm, "The text warns candidates against fees, credential requests or similar scams. That is informational: it neither proves nor disproves the opportunity.", 20)
     m = _URGENCY_RE.search(t)
     if m:
         add("URGENCY_PRESSURE", "low", m, "Urgent wording is used. Pressure to act quickly is common in scams, but genuine employers also set deadlines. Treat it as a prompt to verify, not as proof.", 20)

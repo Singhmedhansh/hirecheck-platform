@@ -33,6 +33,14 @@ def registrable(host: str) -> str:
     return ".".join(parts[-2:])
 
 
+def _decode_idn(host: str) -> str:
+    """Decode punycode labels (xn--...) so a spoofed look-alike can be compared with the real name."""
+    try:
+        return host.encode("ascii").decode("idna") if "xn--" in host else host
+    except (UnicodeError, UnicodeDecodeError):
+        return host
+
+
 def label_of(host: str) -> str:
     return registrable(host).split(".")[0]
 
@@ -58,7 +66,10 @@ def is_lookalike(candidate: str, official: str) -> bool:
     c, o = registrable(host_of(candidate)), registrable(host_of(official))
     if not c or not o or c == o:
         return False
-    cl, ol = label_of(c), label_of(o)
+    from .entity import skeleton
+
+    c = _decode_idn(c)
+    cl, ol = skeleton(label_of(c)), label_of(o)
     if cl == ol:  # same name, different TLD
         return True
     if cl.translate(_HOMOGLYPH) == ol.translate(_HOMOGLYPH):
@@ -85,15 +96,27 @@ def name_tokens(company: str) -> list[str]:
 
 
 def domain_matches_company(domain: str, company: str) -> bool:
-    """Does the domain label plausibly spell the company's name? ("nimbuscloudworks.com" ~ "Nimbus Cloudworks")."""
-    label = re.sub(r"[^a-z0-9]", "", label_of(registrable(host_of(domain))))
+    """Does the domain label plausibly spell the company's name? ("nimbuscloudworks.com" ~ "Nimbus Cloudworks").
+
+    Also accepts the abbreviation and known aliases of the employer ("tcs.com" ~ "Tata Consultancy Services"), via
+    entity resolution. This only says the NAME is plausible; the identity check still needs real evidence.
+    """
+    from .entity import label_names, resolve_employer, skeleton
+
+    reg = registrable(host_of(domain))
+    label = re.sub(r"[^a-z0-9]", "", skeleton(label_of(reg)))
     toks = name_tokens(company)
-    if not label or not toks:
+    if not label:
         return False
-    joined = "".join(toks)
-    if joined == label or joined in label or (len(label) >= 4 and label in joined):
+    if toks:
+        joined = "".join(toks)
+        if joined == label or joined in label or (len(label) >= 4 and label in joined):
+            return True
+        if toks[0] in label and len(toks[0]) >= 4:
+            return True
+    if reg in resolve_employer(company).candidate_domains or any(registrable(host_of(d)) == reg for d in resolve_employer(company).candidate_domains):
         return True
-    return toks[0] in label and len(toks[0]) >= 4
+    return label in label_names(company) and len(label) >= 3
 
 
 def title_match_ratio(wanted: str, found: str) -> float:

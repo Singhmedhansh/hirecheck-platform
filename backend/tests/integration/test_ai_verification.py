@@ -62,7 +62,7 @@ def test_ai_signal_with_a_real_quote_appears_as_a_flag_and_is_stored(user_client
     assert m.review_calls == 1
     ai = [f for f in v["flags"] if f["rule_code"].startswith("AI_")]
     assert [f["rule_code"] for f in ai] == ["AI_ADVANCE_PAYMENT"] and ai[0]["matched_text"] == QUOTE and ai[0]["heuristic"] is True
-    assert v["risk_level"] == "high" and v["verdict"] == "Significant concerns"
+    assert v["risk_level"] == "high" and v["verdict"] == "High Risk"
     assert v["ai_review"]["status"] == "ok" and v["ai_review"]["provider"] == "groq" and v["ai_review"]["model"] == "test-model"
     assert v["ai_review"]["summary"].startswith("The ad asks you to buy") and v["providers_used"]["ai"] == "groq:test-model"
     assert any("Do not pay" in r for r in v["recommendations"])

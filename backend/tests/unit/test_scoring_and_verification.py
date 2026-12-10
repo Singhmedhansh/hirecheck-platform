@@ -67,7 +67,7 @@ def test_low_known_weight_also_abstains():
 
 def test_a_listing_whose_checks_mostly_could_not_run_is_insufficient_not_concerning():
     # Web search was unavailable, so the official-source, detail and reputation checks are Unknown. What WAS checked
-    # (identity) supports the employer. Unknown must not read as "Significant concerns".
+    # (identity) supports the employer. Unknown must not read as "High Risk".
     checks = [C("OFFICIAL_MATCH", UNKNOWN), C("EMPLOYER_IDENTITY", PASS), C("CONTACT_CONSISTENCY", NA), C("DETAIL_CONSISTENCY", UNKNOWN), C("REPUTATION", UNKNOWN), C("COMPLETENESS", CONCERN), C("PROCESS_RISK", PASS)]
     score, verdict, done, total, risk, _ = compute_score(checks, [])
     assert score is None and verdict == V_INSUFFICIENT and risk == "none" and (done, total) == (3, 6)
@@ -131,9 +131,10 @@ async def test_official_ats_listing_passes_and_cites_evidence():
     assert rep.coverage_total == 6
 
 
-async def test_posting_missing_from_board_is_concern_not_fail():
+async def test_posting_missing_from_board_is_unknown_and_marked_expired():
     rep = await verify_opportunity(base_input(application_url="https://boards.greenhouse.io/acme/jobs/999"), deps(ats_client=ats_client()))
-    assert {c.code: c for c in rep.checks}["OFFICIAL_MATCH"].status == CONCERN
+    assert {c.code: c for c in rep.checks}["OFFICIAL_MATCH"].status == UNKNOWN
+    assert rep.availability == "expired"
 
 
 async def test_no_sources_at_all_yields_insufficient_evidence():
@@ -198,7 +199,7 @@ async def test_reputation_complaints_are_allegations_not_proof():
     res = [SearchResult("Acme Robotics scam alert", "https://forum.example.org/t/1", "Beware: fake Acme Robotics recruiter asking for fees", "fake")]
     rep = await verify_opportunity(base_input(), deps(ats_client=ats_client(), search=search_router(res)))
     rp = {c.code: c for c in rep.checks}["REPUTATION"]
-    assert rp.status == CONCERN and "not proof" in rp.detail
+    assert rp.status == UNKNOWN  # one uncorroborated complaint is inconclusive
     assert [e for e in rep.evidence if e.check_code == "REPUTATION"][0].tier == 4
 
 
@@ -241,7 +242,7 @@ async def test_opened_careers_page_without_the_role_is_unknown_with_an_accurate_
 async def test_a_real_listing_on_an_unrelated_board_does_not_verify_the_claimed_employer():
     report = await verify_opportunity(base_input(company="Nimbus Data Research"), deps(ats_client=ats_client()))
     official = next(check for check in report.checks if check.code == "OFFICIAL_MATCH")
-    assert official.status == CONCERN and "could not tie" in official.detail.lower()
+    assert official.status == CONCERN and "does not match" in official.detail.lower()
     assert report.verdict != V_STRONG
 
 
@@ -284,5 +285,5 @@ def test_verified_vacancy_with_unconfirmed_details_has_a_clear_verdict():
     checks = all_checks(EMPLOYER_IDENTITY=UNKNOWN, CONTACT_CONSISTENCY=NA, DETAIL_CONSISTENCY=UNKNOWN, REPUTATION=UNKNOWN)
     score, verdict, done, total, risk, _ = compute_score(checks, [])
     assert 40 <= score < 60
-    assert verdict == "Vacancy found, other details unconfirmed"
+    assert verdict == "Likely Legitimate"
     assert automation_blocked(verdict, risk, score, done, total) is None

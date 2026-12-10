@@ -1,4 +1,4 @@
-"""Public job-board readers (Greenhouse, Lever) and authorised application-submission connectors.
+"""Public job-board readers (Greenhouse, Lever, Ashby, SmartRecruiters) and authorised application-submission connectors.
 
 Reading a public board needs no credentials. SUBMITTING needs an employer-side API credential that an ordinary
 candidate does not have, so submission is a separate interface and defaults to an official-site handoff.
@@ -102,7 +102,7 @@ class GreenhouseJobBoardProvider(_HttpBase):
         data = await self._get_json(f"{self.BASE}/{self.token}")
         return str(data.get("name", ""))
 
-    async def list_jobs(self) -> list[JobPosting]:
+    async def list_jobs(self, query: str = "") -> list[JobPosting]:
         data = await self._get_json(f"{self.BASE}/{self.token}/jobs", params={"content": "true"})
         return [self._norm(j) for j in data.get("jobs", []) if isinstance(j, dict)]
 
@@ -138,7 +138,7 @@ class LeverPostingsProvider(_HttpBase):
             updated_at=datetime.fromtimestamp(created / 1000, tz=timezone.utc).isoformat() if isinstance(created, (int, float)) else "",
         )
 
-    async def list_jobs(self) -> list[JobPosting]:
+    async def list_jobs(self, query: str = "") -> list[JobPosting]:
         data = await self._get_json(f"{self.base}/{self.site}", params={"mode": "json"})
         if not isinstance(data, list):
             raise AtsError("invalid", "Unexpected Lever response.")
@@ -149,13 +149,107 @@ class LeverPostingsProvider(_HttpBase):
         return self._norm(data)
 
 
+class AshbyBoardProvider(_HttpBase):
+    """https://developers.ashbyhq.com/docs/public-job-posting-api — public published jobs for one Ashby job board."""
+
+    name = "ashby"
+    BASE = "https://api.ashbyhq.com/posting-api/job-board"
+
+    def __init__(self, board: str, **kw):
+        super().__init__(**kw)
+        self.board = board.strip()
+
+    def _norm(self, j: dict) -> JobPosting:
+        return JobPosting(
+            provider="ashby", board=self.board, external_id=str(j.get("id", "")), title=str(j.get("title", "")).strip(),
+            location=str(j.get("location", "") or ""), url=str(j.get("jobUrl", "")), apply_url=str(j.get("applyUrl", "") or j.get("jobUrl", "")),
+            description=str(j.get("descriptionPlain") or html_to_text(str(j.get("descriptionHtml", "")))), commitment=str(j.get("employmentType", "") or ""),
+            workplace="remote" if j.get("isRemote") else str(j.get("workplaceType", "") or ""), team=str(j.get("department", "") or ""), updated_at=str(j.get("publishedAt", "") or ""),
+        )
+
+    async def board_name(self) -> str:
+        return ""  # the public posting API does not return the employer's display name
+
+    async def list_jobs(self, query: str = "") -> list[JobPosting]:
+        data = await self._get_json(f"{self.BASE}/{self.board}")
+        if not isinstance(data, dict):
+            raise AtsError("invalid", "Unexpected Ashby response.")
+        return [self._norm(j) for j in data.get("jobs", []) if isinstance(j, dict) and j.get("isListed", True)]
+
+    async def get_job(self, job_id: str) -> JobPosting:
+        for p in await self.list_jobs():
+            if p.external_id == job_id:
+                return p
+        raise AtsError("not_found", "Posting not found.")
+
+
+class SmartRecruitersProvider(_HttpBase):
+    """https://developers.smartrecruiters.com/docs/posting-api — public postings for one SmartRecruiters company identifier."""
+
+    name = "smartrecruiters"
+    BASE = "https://api.smartrecruiters.com/v1/companies"
+
+    def __init__(self, company: str, **kw):
+        super().__init__(**kw)
+        self.company = company.strip()
+        self._display_name = ""
+
+    def _norm(self, j: dict) -> JobPosting:
+        loc = j.get("location") or {}
+        co = j.get("company") or {}
+        if co.get("name"):
+            self._display_name = str(co["name"])
+        sections = ((j.get("jobAd") or {}).get("sections") or {})
+        desc = "\n\n".join(html_to_text(str((v or {}).get("text", ""))) for v in sections.values() if isinstance(v, dict))
+        pid = str(j.get("id", ""))
+        return JobPosting(
+            provider="smartrecruiters", board=self.company, external_id=pid, title=str(j.get("name", "")).strip(),
+            location=str(loc.get("fullLocation") or loc.get("city") or ""), url=f"https://jobs.smartrecruiters.com/{self.company}/{pid}",
+            apply_url=str(j.get("applyUrl", "") or f"https://jobs.smartrecruiters.com/{self.company}/{pid}"), description=desc,
+            commitment=str((j.get("typeOfEmployment") or {}).get("label", "") or ""), workplace="remote" if loc.get("remote") else ("hybrid" if loc.get("hybrid") else ""),
+            team=str((j.get("department") or {}).get("label", "") or ""), updated_at=str(j.get("releasedDate", "") or ""),
+        )
+
+    async def board_name(self) -> str:
+        if not self._display_name:
+            data = await self._get_json(f"{self.BASE}/{self.company}/postings", params={"limit": 1})
+            for j in (data.get("content") or []) if isinstance(data, dict) else []:
+                self._display_name = str((j.get("company") or {}).get("name", ""))
+        return self._display_name
+
+    async def list_jobs(self, query: str = "") -> list[JobPosting]:
+        params = {"limit": 100}
+        if query:
+            params["q"] = query
+        data = await self._get_json(f"{self.BASE}/{self.company}/postings", params=params)
+        if not isinstance(data, dict):
+            raise AtsError("invalid", "Unexpected SmartRecruiters response.")
+        return [self._norm(j) for j in data.get("content", []) if isinstance(j, dict)]
+
+    async def get_job(self, posting_id: str) -> JobPosting:
+        pid = re.match(r"\d+", posting_id or "")
+        data = await self._get_json(f"{self.BASE}/{self.company}/postings/{pid.group(0) if pid else posting_id}")
+        return self._norm(data)
+
+
 # ---------------- URL recognition ----------------
 _GH_RE = re.compile(r"^https?://(?:boards|job-boards)(?:\.eu)?\.greenhouse\.io/([\w\-]+)(?:/jobs/(\d+))?", re.I)
 _LEVER_RE = re.compile(r"^https?://jobs(?:\.eu)?\.lever\.co/([\w\-]+)(?:/([0-9a-f\-]{36}))?", re.I)
 
 
+_ASHBY_RE = re.compile(r"^https?://jobs\.ashbyhq\.com/([\w\-.%]+)(?:/([0-9a-f\-]{36}))?", re.I)
+_SR_RE = re.compile(r"^https?://(?:jobs|careers)\.smartrecruiters\.com/([\w\-]+)(?:/(\d+)(?:-[\w\-]*)?)?", re.I)
+ATS_HOST_MARKERS = ("greenhouse.io", "lever.co", "ashbyhq.com", "smartrecruiters.com")
+
+
 def parse_ats_url(url: str) -> tuple[str, str, str] | None:
-    """Return (provider, board_token, job_id) for a Greenhouse/Lever hosted job URL, else None."""
+    """Return (provider, board_token, job_id) for a Greenhouse/Lever/Ashby/SmartRecruiters hosted job URL, else None."""
+    m = _ASHBY_RE.match(url or "")
+    if m:
+        return "ashby", m.group(1), m.group(2) or ""
+    m = _SR_RE.match(url or "")
+    if m:
+        return "smartrecruiters", m.group(1), m.group(2) or ""
     m = _GH_RE.match(url or "")
     if m:
         return "greenhouse", m.group(1), m.group(2) or ""
@@ -170,6 +264,10 @@ def make_reader(provider: str, board: str, *, client: httpx.AsyncClient | None =
         return GreenhouseJobBoardProvider(board, client=client)
     if provider == "lever":
         return LeverPostingsProvider(board, client=client)
+    if provider == "ashby":
+        return AshbyBoardProvider(board, client=client)
+    if provider == "smartrecruiters":
+        return SmartRecruitersProvider(board, client=client)
     raise ValueError("unknown ATS provider")
 
 
