@@ -226,6 +226,12 @@ def coverage_pct(checks: list[CheckResult]) -> int:
     return int(round(100 * known / total)) if total else 0
 
 
+def flag_names(flags: list[RiskFlagResult]) -> str:
+    """Rule codes as plain words for the reader, e.g. PAYMENT_TO_PERSONAL_ACCOUNT -> "payment to personal account"."""
+    names = (f.rule_code.removeprefix("AI_").replace("_", " ").lower() for f in flags)
+    return ", ".join(dict.fromkeys(names))
+
+
 def explain(verdict: str, score, cov: int, risk: int, checks: list[CheckResult], flags: list[RiskFlagResult], availability: str) -> str:
     """A plain-language, evidence-grounded reason for the verdict. Built from check statuses only (no model output)."""
     by = {c.code: c for c in checks}
@@ -238,7 +244,7 @@ def explain(verdict: str, score, cov: int, risk: int, checks: list[CheckResult],
         parts.append({PASS: "The specific vacancy was matched on an official source.", CONCERN: "A related posting exists, but it differs from this one.", FAIL: "The vacancy contradicts the official source.", UNKNOWN: "The specific vacancy could not be independently matched."}.get(off.status, ""))
     serious = [f for f in flags if f.severity in ("high", "severe")]
     if serious:
-        parts.append("Confirmed warning signs in the text: " + ", ".join(f.rule_code for f in serious) + ".")
+        parts.append("Confirmed warning signs in the text: " + flag_names(serious) + ".")
     elif any(f.severity in ("low", "medium") for f in flags):
         parts.append("Minor warning signs were found in the text; none is conclusive.")
     else:
@@ -696,9 +702,9 @@ def check_process_risk(flags: list[RiskFlagResult], text: str) -> CheckResult:
     serious = [f for f in flags if f.severity in ("high", "severe")]
     mild = [f for f in flags if f.severity in ("low", "medium")]
     if serious:
-        return CheckResult(code, FAIL, f"{len(serious)} serious signal(s): " + ", ".join(f.rule_code for f in serious) + ".", ev)
+        return CheckResult(code, FAIL, f"{len(serious)} serious signal(s): " + flag_names(serious) + ".", ev)
     if mild:
-        return CheckResult(code, CONCERN, f"{len(mild)} warning signal(s): " + ", ".join(f.rule_code for f in mild) + ".", ev)
+        return CheckResult(code, CONCERN, f"{len(mild)} warning signal(s): " + flag_names(mild) + ".", ev)
     return CheckResult(code, PASS, "No payment, credential, guarantee or pressure signals were found in the text. (This only covers what the text says.)", ev)
 
 

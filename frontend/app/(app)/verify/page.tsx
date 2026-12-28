@@ -18,29 +18,25 @@ import { Badge } from "@/components/ui";
 
 type Mode = "text" | "url" | "upload" | "manual";
 
-// Clearly labelled samples for demonstrations. They are saved with a DEMO DATA flag and are never mixed into live results.
-const DEMOS = [
-  {
-    label: "Demo: a genuine-looking listing",
-    text: [
-      "DEMO DATA — Northwind Systems is hiring a Software Engineer Intern",
-      "Location: Pune",
-      "Stipend: Rs 30,000 per month",
-      "",
-      "Requirements:",
-      "- Python and SQL",
-      "- Git",
-      "Nice to have: Docker",
-      "",
-      "Selection process: online test followed by two interviews.",
-      "Apply at https://careers.northwind-systems.example/intern or write to talent@northwind-systems.example",
-    ].join("\n"),
-  },
-  {
-    label: "Demo: a scam-style message",
-    text: "DEMO DATA — URGENT hiring! Work from home data entry, earn Rs 45000 per week, no experience. Selection guaranteed, no interview. Pay Rs 1500 registration fee to UPI ID hrdesk123@ybl today only and share the OTP we send to activate your account.",
-  },
-];
+// A clearly labelled sample. It is saved with a DEMO DATA flag and is never mixed into live results.
+const SCAM_DEMO = "DEMO DATA — URGENT hiring! Work from home data entry, earn Rs 45000 per week, no experience. Selection guaranteed, no interview. Pay Rs 1500 registration fee to UPI ID hrdesk123@ybl today only and share the OTP we send to activate your account.";
+
+// The genuine example is a real, currently published job, because an invented employer can never be verified.
+// Jobs close, so the live board is asked for an open one; the fixed link is only used if the board cannot be read.
+const REAL_JOB_BOARD = "https://boards-api.greenhouse.io/v1/boards/stripe/jobs";
+const realJobLink = (id: number) => `https://boards.greenhouse.io/stripe/jobs/${id}`;
+const REAL_JOB_ID = 8185012;
+
+async function findRealJob(): Promise<string> {
+  try {
+    const res = await fetch(REAL_JOB_BOARD, { signal: AbortSignal.timeout(6000) });
+    const { jobs } = (await res.json()) as { jobs: { id: number; title: string; location: { name: string } }[] };
+    const open = jobs.find((j) => j.id === REAL_JOB_ID) ?? jobs.find((j) => /software engineer/i.test(j.title) && /bengaluru/i.test(j.location.name)) ?? jobs[0];
+    return realJobLink(open?.id ?? REAL_JOB_ID);
+  } catch {
+    return realJobLink(REAL_JOB_ID);
+  }
+}
 
 export default function VerifyPage() {
   return (
@@ -62,7 +58,16 @@ function VerifyInner() {
   const [url, setUrl] = useState("");
   const [manual, setManual] = useState({ company: "", role: "", location: "", application_url: "", recruiter_email: "", company_domain: "", description: "" });
   const [fallback, setFallback] = useState("");
+  const [loadingDemo, setLoadingDemo] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+
+  // Fills in the link tab; the user still presses "Read this page", exactly as with their own link.
+  const loadRealJob = async () => {
+    setLoadingDemo(true);
+    setUrl(await findRealJob());
+    setMode("url");
+    setLoadingDemo(false);
+  };
 
   const open = (id: string) => router.push(`/verify?opportunity=${id}`);
   const created = (o: Opportunity) => { qc.invalidateQueries({ queryKey: keys.opportunities }); open(o.id); };
@@ -95,7 +100,8 @@ function VerifyInner() {
                   </Field>
                   <div className="flex flex-wrap items-center gap-3">
                     <Button type="submit" loading={fromText.isPending} disabled={text.trim().length < 20}><Type className="size-4" aria-hidden /> Read this text</Button>
-                    {DEMOS.map((d) => <Button key={d.label} type="button" variant="ghost" size="sm" onClick={() => setText(d.text)}>{d.label}</Button>)}
+                    <Button type="button" variant="ghost" size="sm" loading={loadingDemo} onClick={loadRealJob}>Demo: a real job at Stripe</Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setText(SCAM_DEMO)}>Demo: a scam-style message</Button>
                   </div>
                 </form>
               )}

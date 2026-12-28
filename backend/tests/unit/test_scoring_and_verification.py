@@ -287,3 +287,10 @@ def test_verified_vacancy_with_unconfirmed_details_has_a_clear_verdict():
     assert 40 <= score < 60
     assert verdict == "Likely Legitimate"
     assert automation_blocked(verdict, risk, score, done, total) is None
+
+
+def test_flag_names_are_plain_words():
+    from app.services.verification.engine import flag_names
+
+    flags = [RiskFlagResult("PAYMENT_TO_PERSONAL_ACCOUNT", "severe", "UPI", "x"), RiskFlagResult("AI_ADVANCE_PAYMENT", "high", "pay", "x")]
+    assert flag_names(flags) == "payment to personal account, advance payment"

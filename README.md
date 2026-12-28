@@ -35,7 +35,7 @@ Requirements: **Python 3.12+** and **Node.js 20.9+** (no Docker, no database ser
 | API docs (Swagger) | http://127.0.0.1:8000/docs |
 | Logs | `logs/` |
 
-Create an account, complete the short setup wizard, and you are in. On *Verify opportunity* there are two clearly labelled **DEMO DATA** samples you can load (a genuine-looking listing and a scam-style message).
+Create an account, complete the short setup wizard, and you are in. On *Verify opportunity* there are two demos you can load: a real, currently open job at Stripe (as a link) and a clearly labelled **DEMO DATA** scam-style message.
 
 <details><summary>Manual commands, if the scripts do not work</summary>
 
