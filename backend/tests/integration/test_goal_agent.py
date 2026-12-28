@@ -114,3 +114,30 @@ def test_ai_resume_summary_is_kept_only_when_supported(user_client, world, monke
     assert r["content"]["summary"].startswith("Computer Science student") and r["generated_by"] == "template+groq"
     r = user_client.post("/api/v1/resumes/generate", json={"use_ai": True}).json()
     assert "Google" not in r["content"]["summary"] and any("AI summary was rejected" in w for w in r["warnings"])
+
+
+def test_addresses_given_for_other_purposes_are_not_used_for_applications():
+    from app.services.outreach.contacts import is_for_applications
+
+    ad = "We are an equal opportunity employer. If you need an accommodation because of a disability, contact hr@acme.example. " + "x " * 200 + "Send your resume to jobs@acme.example."
+    assert not is_for_applications("hr@acme.example", ad) and is_for_applications("jobs@acme.example", ad)
+
+
+def test_goal_search_leaves_out_senior_roles_and_reports_every_board(user_client, world, monkeypatch):
+    boards(monkeypatch)
+    put_profile(user_client)
+    brain(world, plan={**PLAN, "roles": ["Engineer", "Intern"], "employers": ["acme", "globex", "stripe"]}, decide=STOP)
+    run = start_and_finish(user_client, goal="Engineering roles")
+    assert run["items"] and not any("Senior" in i["title"] or "Manager" in i["title"] for i in run["items"])
+    assert {s["source"]: s["status"] for s in run["summary"]["sources"]}["greenhouse:stripe"] == "error"
+
+
+def test_starter_employers_are_listed_and_advice_pages_are_not_jobs(user_client, world):
+    from app.providers.search.base import SearchResult, SearchRouter
+    from tests.helpers import FakeSearch
+
+    assert {"kind": "greenhouse", "token": "stripe", "label": "Stripe"} in user_client.get("/api/v1/discovery/starters").json()
+    hits = [SearchResult(title=t, url=f"https://jobs.example.org/{n}", snippet="Python role in Pune", provider="fake") for n, t in enumerate(["How to become a software engineer", "Data Analyst at Globex"])]
+    world["search"] = SearchRouter({"fake": FakeSearch(hits)}, ["fake"])
+    r = user_client.post("/api/v1/jobs/discover", json={"keywords": ["Data Analyst"], "use_boards": False, "use_search": True}).json()
+    assert len(r["opportunities"]) == 1

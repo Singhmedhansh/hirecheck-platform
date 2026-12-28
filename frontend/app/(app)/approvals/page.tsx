@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { PageGuide } from "@/components/PageGuide";
 import { useToast } from "@/components/Providers";
 import { Badge, Button, Card, Checkbox, EmptyState, ErrorState, LoadingBlock, Notice, PageHeader, Tabs } from "@/components/ui";
 import { ApiError, api, errorText } from "@/lib/api";
@@ -19,6 +20,7 @@ export default function ApprovalsPage() {
   return (
     <>
       <PageHeader title="Approval queue" desc="Every email and application is held here until you approve that exact action. Approving one item never approves another." />
+      <PageGuide id="approvals" />
       <Tabs<"PENDING" | "ALL"> value={tab} onChange={setTab} tabs={[{ id: "PENDING", label: "Waiting for you" }, { id: "ALL", label: "History" }]} />
       <div className="mt-5 space-y-4">
         {q.isPending ? <LoadingBlock rows={3} /> : q.isError ? <ErrorState message={errorText(q.error)} onRetry={() => q.refetch()} /> : (q.data ?? []).length === 0 ? (

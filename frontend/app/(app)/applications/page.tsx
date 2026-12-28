@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, ExternalLink, LayoutGrid, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { PageGuide } from "@/components/PageGuide";
 import { useToast } from "@/components/Providers";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, LoadingBlock, Notice, PageHeader, SectionTitle, Select, Tabs, Textarea } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
@@ -31,6 +32,7 @@ export default function ApplicationsPage() {
   return (
     <>
       <PageHeader title="Application tracker" desc="Every application, its evidence, its pack and its timeline. HireCheck keeps handed-off applications separate from ones that were actually submitted." />
+      <PageGuide id="tracker" />
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="w-full max-w-xs"><Input aria-label="Search applications" placeholder="Search by company or role" value={filter} onChange={(e) => setFilter(e.target.value)} /></div>
         <Tabs<"board" | "list"> value={view} onChange={setView} tabs={[{ id: "board", label: "Board" }, { id: "list", label: "List" }]} />

@@ -5,6 +5,7 @@ import { CheckCircle2, CircleDashed, Loader2, Play, Sparkles, Square, XCircle } 
 import Link from "next/link";
 import { useState } from "react";
 import { AiToggle } from "@/components/AiToggle";
+import { PageGuide } from "@/components/PageGuide";
 import { useToast } from "@/components/Providers";
 import { Badge, Button, Card, Checkbox, EmptyState, ErrorState, Field, Input, ListInput, LoadingBlock, Meter, Notice, PageHeader, SectionTitle, Textarea } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
@@ -42,6 +43,7 @@ export default function AgentPage() {
   return (
     <>
       <PageHeader title="AI agent" desc="Give the agent a goal. It plans the search, checks each job for fraud, matches it to your profile, tailors your resume and writes the application. Every send waits for your approval." />
+      <PageGuide id="agent" />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-5">
           <Card>

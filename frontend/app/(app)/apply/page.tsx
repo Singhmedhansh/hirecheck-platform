@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { AiToggle } from "@/components/AiToggle";
+import { PageGuide } from "@/components/PageGuide";
 import { useToast } from "@/components/Providers";
 import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, LoadingBlock, Notice, PageHeader, SectionTitle, Select, Textarea } from "@/components/ui";
 import { ApiError, api, errorText } from "@/lib/api";
@@ -38,6 +39,7 @@ function Apply() {
   return (
     <>
       <PageHeader title="Apply by email" desc="HireCheck finds the employer’s published hiring address, tailors your resume and writes the email. You read it, then approve that one send." />
+      <PageGuide id="apply" />
       <div className="max-w-4xl space-y-6">
         <Card>
           <SectionTitle hint="Check a job first, so you know who you are writing to.">1. Choose the job</SectionTitle>

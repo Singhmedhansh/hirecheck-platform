@@ -143,7 +143,7 @@ def ocr_available() -> tuple[bool, str]:
             pytesseract.get_tesseract_version()
         return True, "OCR is available."
     except Exception:
-        return False, "OCR is not set up on this computer. Install Tesseract (https://github.com/tesseract-ocr/tesseract) or paste the text instead."
+        return False, "HireCheck cannot read text from pictures yet. Upload a PDF or Word file, or paste the text instead."
 
 
 def image_text(data: bytes) -> ExtractedDocument:

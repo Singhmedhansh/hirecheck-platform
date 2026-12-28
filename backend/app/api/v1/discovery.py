@@ -35,6 +35,14 @@ def list_sources(user: User = Depends(get_current_user), db: Session = Depends(g
     return [{"id": r.id, "kind": r.kind, "token": r.token, "label": r.label} for r in rows]
 
 
+@router.get("/discovery/starters")
+def starter_boards(_: User = Depends(get_current_user)):
+    """Employers with a public job board and roles in India, so a new account has somewhere to look."""
+    from ...services.agent.planner import STARTER_BOARDS
+
+    return [{"kind": k, "token": t, "label": name} for k, t, name in STARTER_BOARDS.values()]
+
+
 @router.post("/discovery/sources", status_code=201)
 def add_source(body: SourceIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     row = DiscoverySource(user_id=user.id, kind=body.kind, token=body.token, label=body.label.strip())

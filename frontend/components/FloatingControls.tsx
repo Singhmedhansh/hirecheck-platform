@@ -21,7 +21,8 @@ export function FloatingControls() {
   const inApp = pathname !== "/" && !["/login", "/signup"].includes(pathname);
   const showBack = pathname !== "/";
   // In the app the sidebar owns the left edge on large screens; start the back button after it.
-  const backX = inApp ? "left-4 sm:left-6 lg:left-[17rem]" : "left-4 sm:left-6";
+  // On the sign-in pages the left half holds text, so start it in the right half.
+  const backX = inApp ? "left-4 sm:left-6 lg:left-[17rem]" : "left-4 sm:left-6 lg:left-[calc(51.2%+1.5rem)]";
 
   function goBack() {
     if (window.history.length > 1) router.back();

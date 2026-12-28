@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { AchievementsSection, EducationSection, emptyProfile, ExperienceSection, PersonalSection, PreferencesSection, ProjectsSection, SkillsSection } from "@/components/profile/Sections";
 import { ResumeImport } from "@/components/profile/ResumeImport";
+import { PageGuide } from "@/components/PageGuide";
 import { useToast } from "@/components/Providers";
 import { Button, Card, ErrorState, LoadingBlock, Meter, Notice, PageHeader, Tabs } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
@@ -51,6 +52,7 @@ function Editor({ initial }: { initial: Profile }) {
   return (
     <>
       <PageHeader title="My profile" desc="The single source of truth for every resume, letter, email and match. Only items you have confirmed are ever used." />
+      <PageGuide id="profile" />
       <Card className="mb-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-[14rem] flex-1">
@@ -77,7 +79,7 @@ function Editor({ initial }: { initial: Profile }) {
         {tab === "import" && <ResumeImport onImported={(r) => { setP({ ...emptyProfile(), ...r.profile }); setDraftId(r.draftId); setDirty(true); setTab("skills"); }} />}
       </div>
 
-      <div className="sticky bottom-0 z-20 -mx-4 mt-8 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+      <div className="sticky bottom-0 z-20 -mx-4 mt-8 border-t border-line bg-paper/95 py-3 pr-4 pl-18 backdrop-blur sm:-mx-6 sm:pr-6 sm:pl-20 lg:-mx-10 lg:pr-10 lg:pl-20">
         <div className="flex items-center justify-between gap-3">
           <p className="text-[13.5px] text-steel">{dirty ? "You have unsaved changes." : "All changes saved."}</p>
           <Button onClick={save} loading={saving} disabled={!dirty}>Save profile</Button>

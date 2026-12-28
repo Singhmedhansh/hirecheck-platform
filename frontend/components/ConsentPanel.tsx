@@ -26,7 +26,7 @@ export function ConsentPanel() {
   return (
     <Card>
       <SectionTitle hint={c.explanation}>Cloud AI and your personal data</SectionTitle>
-      {!c.platform_allows_cloud_ai && <div className="mb-4"><Notice kind="info" title="Cloud AI is off for personal data">The operator of this installation has not enabled it, so your resume and profile are processed with built-in rules (or a local model) only. The choices below take effect only if it is enabled.</Notice></div>}
+      {!c.platform_allows_cloud_ai && <div className="mb-4"><Notice kind="info" title="Cloud AI is off for personal data">Your resume and profile are processed with built-in rules only. The choices below take effect once cloud AI is turned on for HireCheck.</Notice></div>}
       <div className="space-y-3">
         {CATS.map((x) => (
           <Checkbox key={x.id} checked={!!c.categories[x.id]} onChange={(granted) => m.mutate({ category: x.id, granted })} label={<span><b>{x.label}</b><span className="block text-[13px] text-steel">{x.hint}</span></span>} />

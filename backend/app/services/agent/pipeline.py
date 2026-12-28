@@ -8,12 +8,14 @@ cancellation between steps, and respect each user's own preferences and threshol
 from __future__ import annotations
 
 import logging
+import re
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...core.config import get_settings
 from ...core.database import session_scope
-from ...models import AgentRun, AgentRunItem, Application, Opportunity, User, UserSettings
+from ...models import AgentRun, AgentRunItem, Application, ApprovalItem, Opportunity, User, UserSettings
 from ...models.base import utcnow
 from .. import container
 from ..applications.core import event, gate_reason, get_or_create_application, prepare_pack, propose_actions, refresh_scores
@@ -27,6 +29,7 @@ from .planner import STARTER_BOARDS, Plan, decide_next, make_plan
 from ...models import MatchRun
 
 log = logging.getLogger(__name__)
+SENIOR_GOAL = re.compile(r"\b(senior|staff|principal|lead|manager|director)\b", re.I)
 
 DEFAULTS = {"roles": [], "locations": [], "work_modes": [], "job_types": [], "min_match": 60, "min_credibility": 60, "min_coverage": 50, "max_opportunities": 10, "prepare_only": True, "include_saved_sources": True, "use_search": True}
 
@@ -84,11 +87,17 @@ async def _discover(run_id: str, user_id: str, cfg: dict, seen: set[str], done: 
         confirmed_skills = [s.name for s in get_or_create_profile(db, user).skills if s.confirmed][:8]
         crit = Criteria(keywords=cfg["roles"][:4], skills=[] if cfg.get("goal") else confirmed_skills, location=(cfg["locations"] or [""])[0], work_mode=(cfg["work_modes"] or [""])[0], job_type=(cfg["job_types"] or [""])[0],
                         use_boards=bool(cfg.get("include_saved_sources", True)) or bool(cfg.get("employers")), use_search=bool(cfg.get("use_search", True)), limit=cfg["max_opportunities"] * 2,
-                        extra_boards=[STARTER_BOARDS[e] for e in cfg.get("employers") or []])
+                        extra_boards=[STARTER_BOARDS[e] for e in cfg.get("employers") or []],
+                        titles_first=bool(cfg.get("goal")), junior=bool(cfg.get("goal")) and not SENIOR_GOAL.search(str(cfg.get("goal"))))
         found = await discover_jobs(db, user, crit)
         profile = get_or_create_profile(db, user)
         fresh = [o for o in found.opportunities if o.id not in seen]
-        ranked = sorted(fresh, key=lambda o: -compute_match(profile, o).score)[: cfg["max_opportunities"]]
+        intern = bool(cfg.get("goal")) and "internship" in (cfg["job_types"] or [])
+        ranked = sorted(fresh, key=lambda o: (intern and "intern" not in o.role.lower(), -compute_match(profile, o).score))
+        if cfg.get("goal"):  # a spread of employers is more useful than five roles at one
+            per: dict[str, int] = {}
+            ranked = [o for o in ranked if per.setdefault(o.company, 0) < 2 and not per.update({o.company: per[o.company] + 1})]
+        ranked = ranked[: cfg["max_opportunities"]]
         for o in ranked:
             db.add(AgentRunItem(user_id=user_id, run_id=run_id, opportunity_id=o.id, title=f"{o.role} at {o.company}".strip(), steps=[{"step": "discover", "status": "ok", "detail": f"Found via {o.source_type}", "at": utcnow().isoformat()}]))
         prev = run.summary
@@ -234,7 +243,10 @@ async def _process(db: Session, user: User, run: AgentRun, item: AgentRunItem, o
     if cfg.get("goal"):
         db.commit()
         contacts = [c for c in await find_hiring_contacts(opp, container.get_fetcher(), container.get_search(user.id)) if c.kind != "unconfirmed"]
-        if contacts:
+        written = {i.payload.get("to") for i in db.scalars(select(ApprovalItem).where(ApprovalItem.agent_run_id == run.id, ApprovalItem.kind == "SEND_EMAIL"))}
+        if contacts and contacts[0].email in written:
+            _step(item, "contact", "skipped", f"One email to {contacts[0].email} is already waiting, so this role uses the official application page instead.")
+        elif contacts:
             facts = confirmed_facts(get_or_create_profile(db, user))
             job = {"role": opp.role, "company": opp.company, "recruiter_name": opp.recruiter_name, "required_skills": opp.required_skills, "preferred_skills": opp.preferred_skills, "description": opp.description or opp.raw_text}
             subject, body, _, by, _ = await compose_application(facts, job, container.get_router(user.id), use_ai=use_ai, allow_cloud=allow)
@@ -242,7 +254,7 @@ async def _process(db: Session, user: User, run: AgentRun, item: AgentRunItem, o
             _step(item, "contact", "ok", f"Found {contacts[0].email}. {contacts[0].source}. Email written.")
         else:
             _step(item, "contact", "none", "The employer publishes no hiring address, so this one goes through its official application page.")
-    proposed = propose_actions(db, user, opp, app, run_id=run.id, email=email)
+    proposed = propose_actions(db, user, opp, app, run_id=run.id, email=email, use_listing_email=not cfg.get("goal"))
     if proposed:
         item.outcome = "awaiting_approval"
         counts["queued"] += len(proposed)

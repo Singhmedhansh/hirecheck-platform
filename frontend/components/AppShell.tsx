@@ -12,7 +12,7 @@ import { FloatingControls } from "./FloatingControls";
 import { Logo } from "./Logo";
 import { ErrorState, Spinner } from "./ui";
 
-const NAV = [
+export const NAV = [
   { href: "/dashboard", label: "Overview", Icon: LayoutDashboard },
   { href: "/verify", label: "Verify opportunity", Icon: ShieldCheck },
   { href: "/discover", label: "Discover jobs", Icon: Search },

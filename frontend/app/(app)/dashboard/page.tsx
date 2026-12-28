@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BadgeCheck, Briefcase, CalendarClock, FileText, Mail, Search, ShieldCheck, Sparkles } from "lucide-react";
+import { BadgeCheck, Briefcase, CalendarClock, Check, FileText, Mail, Search, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Badge, Card, EmptyState, ErrorState, LoadingBlock, Meter, PageHeader, SectionTitle } from "@/components/ui";
@@ -32,9 +32,32 @@ export default function Overview() {
   const recent = (opps.data ?? []).filter((o) => o.latest).slice(0, 5);
   const byStatus = Object.entries((apps.data?.applications ?? []).reduce<Record<string, number>>((a, x) => ({ ...a, [x.status]: (a[x.status] ?? 0) + 1 }), {})).map(([status, count]) => ({ status: pretty(status), count }));
 
+  const start = [
+    { done: (profile.data?.completeness ?? 0) >= 80, href: "/profile", title: "Complete your profile" },
+    { done: recent.length > 0, href: "/verify", title: "Check your first job" },
+    { done: (apps.data?.applications ?? []).length > 0, href: "/agent", title: "Prepare an application" },
+  ];
+  const showStart = !!profile.data && !!opps.data && !!apps.data && start.some((s) => !s.done);
+
   return (
     <>
       <PageHeader title={`Welcome back${first ? `, ${first}` : ""}`} desc="Your personalised career workspace. Everything here uses your own profile and your own data." />
+
+      {showStart && (
+        <section aria-label="Get started" className="mb-6 rounded-xl border border-line bg-accent-soft p-5">
+          <h2 className="text-[18px] font-semibold">Get started</h2>
+          <ol className="mt-3 grid gap-2 sm:grid-cols-3">
+            {start.map((s, i) => (
+              <li key={s.title}>
+                <Link href={s.href} className="flex min-h-11 items-center gap-3 rounded-lg bg-surface px-3 py-2.5 text-[14.5px] font-medium hover:underline">
+                  <span className={`grid size-6 shrink-0 place-items-center rounded-full text-[12.5px] font-semibold ${s.done ? "bg-accent text-white" : "bg-neutral-soft"}`}>{s.done ? <Check className="size-3.5" aria-hidden /> : i + 1}</span>
+                  {s.title}{s.done && <span className="sr-only"> (done)</span>}
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {TILES.map(({ href, title, body, Icon }) => (
@@ -133,7 +156,7 @@ export default function Overview() {
           </Card>
 
           <Card>
-            <SectionTitle hint="What this installation can do right now. No secrets are shown.">Services</SectionTitle>
+            <SectionTitle hint="What HireCheck can use right now.">Services</SectionTitle>
             {providers.isPending ? <LoadingBlock rows={1} /> : providers.data ? (
               <ul className="space-y-1.5 text-[14px]">
                 <li className="flex justify-between"><span>AI writing and extraction</span><Badge tone={providers.data.llm.providers.some((p) => p.configured) ? "good" : "neutral"}>{providers.data.llm.providers.some((p) => p.configured) ? "Configured" : "Built-in rules"}</Badge></li>

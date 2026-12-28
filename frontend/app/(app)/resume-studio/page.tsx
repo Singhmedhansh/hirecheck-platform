@@ -5,6 +5,7 @@ import { Download, FileCheck2, Sparkles } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { AiToggle } from "@/components/AiToggle";
+import { PageGuide } from "@/components/PageGuide";
 import { useToast } from "@/components/Providers";
 import { Badge, Button, Card, Checkbox, EmptyState, ErrorState, Field, LoadingBlock, Notice, PageHeader, SectionTitle, Select, Textarea } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
@@ -43,6 +44,7 @@ function Studio() {
   return (
     <>
       <PageHeader title="Resume builder" desc="Build a personalised resume and cover letter for a specific role using only facts you have confirmed. Nothing is added that is not in your profile." />
+      <PageGuide id="resume" />
       <Card className="mb-6">
         <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
           <Field label="Tailor for">
@@ -214,7 +216,7 @@ function LetterSection({ oppId }: { oppId: string }) {
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Tone"><Select value={tone} onChange={(e) => setTone(e.target.value)}><option value="professional">Professional</option><option value="concise">Concise</option><option value="warm">Warm</option></Select></Field>
         <Button onClick={() => gen.mutate()} loading={gen.isPending}>{latest ? "Draft a new letter" : "Draft a cover letter"}</Button>
-        <Checkbox checked={useAi} onChange={setUseAi} label="AI wording (if enabled)" />
+        <AiToggle checked={useAi} onChange={setUseAi} what="Write it with AI" />
       </div>
       {q.isPending ? <div className="mt-4"><LoadingBlock rows={1} /></div> : latest ? (
         <div className="mt-4 space-y-3">

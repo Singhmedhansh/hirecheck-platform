@@ -44,7 +44,7 @@ async function request<T>(method: Method, path: string, body?: unknown, form?: F
   try {
     res = await fetch(`/api/v1${path}`, { method, headers, body: payload, credentials: "same-origin", cache: "no-store" });
   } catch {
-    throw new ApiError(0, "Could not reach HireCheck. Check that the backend is running, then try again.");
+    throw new ApiError(0, "Could not reach HireCheck. Check your internet connection and try again in a minute.");
   }
   if (res.status === 204) return undefined as T;
   const ctype = res.headers.get("content-type") ?? "";

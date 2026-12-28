@@ -94,7 +94,7 @@ export function SignupForm() {
         <Input type="password" autoComplete="new-password" {...f.register("password")} />
       </Field>
       <Button type="submit" className="w-full" loading={f.formState.isSubmitting}>Create account</Button>
-      <p className="text-center text-xs text-steel">Your profile and resume stay on this installation. HireCheck never asks for your email password.</p>
+      <p className="text-center text-xs text-steel">Your profile and resume stay private to your account. You can export or delete them at any time.</p>
       <p className="text-center text-sm text-steel">
         Already registered? <Link href="/login" className="font-medium text-accent underline underline-offset-2">Sign in</Link>
       </p>

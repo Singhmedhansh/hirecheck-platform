@@ -32,6 +32,7 @@ from ...providers.ats.base import GreenhouseSubmission, LeverSubmission, parse_a
 from .. import container
 from ..matching.engine import compute_match
 from ..opportunities import latest_run
+from ..outreach.contacts import is_for_applications
 from ..outreach.drafts import cover_letter_template, email_template
 from ..outreach.sender import SendError, get_connection, load_secret, send_draft
 from ..profile import confirmed_facts, get_or_create_profile, unconfirmed_count
@@ -137,7 +138,7 @@ def authorised_connector(db: Session, user: User, opp: Opportunity) -> tuple[str
     return provider, {**sec, "board": board, "job_id": jid}
 
 
-def propose_actions(db: Session, user: User, opp: Opportunity, app: Application, *, run_id: str | None = None, email: dict | None = None) -> list[ApprovalItem]:
+def propose_actions(db: Session, user: User, opp: Opportunity, app: Application, *, run_id: str | None = None, email: dict | None = None, use_listing_email: bool = True) -> list[ApprovalItem]:
     """Queue the external actions for the user's approval. Never executes anything."""
     items: list[ApprovalItem] = []
     existing = {(i.kind) for i in db.scalars(select(ApprovalItem).where(ApprovalItem.user_id == user.id, ApprovalItem.application_id == app.id, ApprovalItem.status == "PENDING"))}
@@ -145,7 +146,7 @@ def propose_actions(db: Session, user: User, opp: Opportunity, app: Application,
     letter = db.get(CoverLetter, app.cover_letter_id) if app.cover_letter_id else None
     files = [f for f in ({"type": "resume", "id": resume.id} if resume else None, {"type": "cover_letter", "id": letter.id} if letter else None) if f]
 
-    to, source = (email["to"], email["source"]) if email else (opp.recruiter_email, "Recruiter address stated in the job listing")
+    to, source = (email["to"], email["source"]) if email else (opp.recruiter_email if use_listing_email and is_for_applications(opp.recruiter_email, opp.raw_text or opp.description or "") else "", "Recruiter address stated in the job listing")
     if to and "SEND_EMAIL" not in existing and not gate_reason(db, user, opp):
         facts = confirmed_facts(get_or_create_profile(db, user))
         subj, body = email_template(facts, {"role": opp.role, "company": opp.company, "recruiter_name": opp.recruiter_name, "required_skills": opp.required_skills, "preferred_skills": opp.preferred_skills}, "professional")

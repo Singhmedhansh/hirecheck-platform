@@ -30,6 +30,15 @@ class HiringContact:
     source_url: str = ""
 
 
+_OTHER_PURPOSE = re.compile(r"accommodat|disab|assistance|privacy|data protection|unsubscribe|fraud|scam|phish|impersonat|report (a|any)|equal (employment )?opportunit", re.I)
+
+
+def is_for_applications(address: str, text: str) -> bool:
+    """False when the ad gives the address for something else, such as disability support or reporting fraud."""
+    at = text.lower().find(address.lower())
+    return at < 0 or not _OTHER_PURPOSE.search(text[max(0, at - 260): at + len(address) + 120])
+
+
 def employer_domain(o: Opportunity) -> str:
     """The employer's own domain, or '' when only a job portal or ATS host is known."""
     for value in (o.company_domain, o.application_url, o.source_url, o.recruiter_email):
@@ -55,7 +64,7 @@ def published_addresses(text: str, domain: str) -> list[tuple[str, str]]:
 
 async def find_hiring_contacts(o: Opportunity, fetcher: SafeFetcher, search=None) -> list[HiringContact]:
     found: dict[str, HiringContact] = {}
-    if o.recruiter_email:
+    if o.recruiter_email and is_for_applications(o.recruiter_email, o.raw_text or o.description or ""):
         found[o.recruiter_email.lower()] = HiringContact(o.recruiter_email, "listing", "Address stated in the job listing", o.source_url)
     domain = employer_domain(o)
     if not domain or found:  # the listing's own instruction wins; there is no need to look further

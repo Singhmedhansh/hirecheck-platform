@@ -108,8 +108,21 @@ h1, h2, h3 {
   animation: shimmer 1.4s linear infinite;
 }
 
+/* Walkthroughs */
+.demo-pointer { transition: transform 0.8s cubic-bezier(0.3, 0.8, 0.3, 1), opacity 0.3s; }
+@keyframes demo-type {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+.demo-type { animation: demo-type 1.3s steps(28) both; }
+@keyframes demo-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.demo-progress { animation: demo-progress linear both; }
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .rise, .skeleton { animation: none; }
+  .rise, .skeleton, .demo-type, .demo-progress { animation: none; }
   * { transition-duration: 0.01ms !important; }
 }

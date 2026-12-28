@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { PageGuide } from "@/components/PageGuide";
 import { useToast } from "@/components/Providers";
 import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, LoadingBlock, Notice, PageHeader, SectionTitle, Select } from "@/components/ui";
 import { ApiError, api, errorText } from "@/lib/api";
@@ -59,7 +60,8 @@ export default function DiscoverPage() {
 
   return (
     <>
-      <PageHeader title="Discover jobs" desc="Read employer job boards you add, and search the web when this server has a search provider. Every result is ranked against your confirmed profile. Results are leads until you verify them." />
+      <PageHeader title="Discover jobs" desc="Search employer job boards and the web. Results are ranked against your confirmed profile. Verify a job before you trust it." />
+      <PageGuide id="discover" />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-5">
           <Card>
@@ -78,7 +80,7 @@ export default function DiscoverPage() {
               </Field>
               <div className="flex flex-wrap gap-x-6 gap-y-2 sm:col-span-2">
                 <Checkbox checked={useBoards} onChange={(v) => f.setValue("use_boards", v)} label="Employer job boards I saved" />
-                <Checkbox checked={useSearchProvider} onChange={(v) => f.setValue("use_search", v)} label="Web search (if configured)" />
+                <Checkbox checked={useSearchProvider} onChange={(v) => f.setValue("use_search", v)} label="Search the web" />
               </div>
               <div className="sm:col-span-2"><Button type="submit" loading={search.isPending}><Search className="size-4" aria-hidden /> Search</Button></div>
             </form>
@@ -101,7 +103,7 @@ export default function DiscoverPage() {
                 {result.notes.map((n) => <div key={n} className="mt-3"><Notice kind="info">{n}</Notice></div>)}
               </Card>
               {result.opportunities.length === 0 ? (
-                <EmptyState title="No matching opportunities" body="Add an employer’s Greenhouse or Lever board, widen your keywords, or ask the operator to configure a search provider." icon={<Search className="size-5" />} />
+                <EmptyState title="No matching opportunities" body="Add more employers, or try broader role keywords." icon={<Search className="size-5" />} />
               ) : (
                 <ul className="space-y-3">
                   {result.opportunities.map((o) => <Result key={o.id} o={o} onTrack={() => track.mutate(o.id)} />)}
@@ -156,6 +158,13 @@ function Sources() {
     onSuccess: () => { setToken(""); setLabel(""); qc.invalidateQueries({ queryKey: ["sources"] }); toast.success("Board saved."); },
     onError: (e) => toast.error(errorText(e)),
   });
+  const starters = useQuery({ queryKey: ["starters"], queryFn: () => api.get<{ kind: string; token: string; label: string }[]>("/discovery/starters"), staleTime: Infinity });
+  const addOne = useMutation({
+    mutationFn: (s: { kind: string; token: string; label: string }) => api.post("/discovery/sources", s),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["sources"] }); toast.success("Employer added."); },
+    onError: (e) => toast.error(errorText(e)),
+  });
+  const suggested = (starters.data ?? []).filter((s) => !(q.data ?? []).some((x) => x.token === s.token));
   const del = useMutation({ mutationFn: (id: string) => api.del(`/discovery/sources/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["sources"] }) });
 
   return (
@@ -173,6 +182,14 @@ function Sources() {
             ))}
             {(q.data ?? []).length === 0 && <li className="text-[13px] text-steel">No boards saved yet.</li>}
           </ul>
+        )}
+        {suggested.length > 0 && (
+          <div className="mt-4">
+            <p className="text-[13px] font-medium">Suggested employers</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {suggested.map((s) => <button key={s.token} type="button" disabled={addOne.isPending} onClick={() => addOne.mutate(s)} aria-label={`Add ${s.label}`} className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-line-strong bg-surface px-2.5 text-[13px] hover:border-accent hover:text-accent-ink disabled:opacity-60"><Plus className="size-3.5" aria-hidden />{s.label}</button>)}
+            </div>
+          </div>
         )}
         <form className="mt-4 space-y-2.5" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
           <Select aria-label="Board type" value={kind} onChange={(e) => setKind(e.target.value as "greenhouse" | "lever")}><option value="greenhouse">Greenhouse</option><option value="lever">Lever</option></Select>

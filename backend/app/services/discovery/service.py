@@ -4,6 +4,7 @@ Nothing is invented: if no source is configured, the result says so. Search hits
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from dataclasses import dataclass, field
@@ -36,6 +37,8 @@ class Criteria:
     use_boards: bool = True
     use_search: bool = True
     limit: int = 20
+    titles_first: bool = False  # goal-driven agent: read many boards at once by title, then open only the jobs that fit
+    junior: bool = False  # leave out titles that ask for seniority
     extra_boards: list[tuple[str, str, str]] = field(default_factory=list)  # (kind, token, label) read for this search only
 
 
@@ -95,6 +98,34 @@ def posting_to_opportunity(db: Session, user: User, p: JobPosting, company: str,
     return opp, True
 
 
+_SENIOR = re.compile(r"\b(senior|sr|staff|principal|lead|manager|director|head|vp|vice president|architect|distinguished|fellow)\b", re.I)
+_ARTICLE = re.compile(r"\b(how to|guide|tips|top \d+|best \d+|salary|salaries|interview questions|what is|vs\.?|course|bootcamp|resume (examples|template))\b", re.I)
+_INTERN = re.compile(r"\bintern(ship)?s?\b", re.I)
+
+
+async def _by_title(sources: list, c: Criteria) -> list[tuple[object, list[JobPosting] | None, int, str]]:
+    """(source, matching postings, jobs on the board, error) for every board, read in parallel."""
+
+    async def read(s):
+        reader = container.ats_reader(s.kind, s.token)
+        try:
+            jobs = await (reader.list_jobs(content=False) if s.kind == "greenhouse" else reader.list_jobs())
+            scored = []
+            for j in jobs:
+                r = max((title_match_ratio(k, j.title) for k in c.keywords), default=0.0)
+                if r >= 0.6 and _loc_ok(j, c) and not (c.junior and _SENIOR.search(j.title)):
+                    scored.append((c.job_type == "internship" and bool(_INTERN.search(j.title)), r, j))
+            scored.sort(key=lambda x: (-x[0], -x[1]))
+            picked = list({j.title.lower(): j for _, _, j in reversed(scored)}.values())[::-1][:3]  # one posting per title
+            if s.kind == "greenhouse":
+                picked = list(await asyncio.gather(*(reader.get_job(j.external_id) for j in picked)))
+            return s, picked, len(jobs), ""
+        except AtsError as e:
+            return s, None, 0, str(e)
+
+    return list(await asyncio.gather(*(read(s) for s in sources)))
+
+
 async def discover_jobs(db: Session, user: User, c: Criteria) -> DiscoveryResult:
     res = DiscoveryResult()
     seen: set[str] = set()
@@ -112,6 +143,17 @@ async def discover_jobs(db: Session, user: User, c: Criteria) -> DiscoveryResult
         sources += [SimpleNamespace(kind=k, token=t, label=lab) for k, t, lab in c.extra_boards if (k, t) not in saved]
         if not sources:
             res.notes.append("No employer job boards are saved yet. Add a Greenhouse board token or Lever site name to read an employer's published jobs.")
+        if c.titles_first:
+            db.commit()  # never hold a write lock across a network call
+            for s, picked, total, err in await _by_title(sources, c):
+                name = s.label or s.token.replace("-", " ").title()
+                if picked is None:
+                    res.sources.append({"source": f"{s.kind}:{s.token}", "status": "error", "message": err, "count": 0})
+                    continue
+                for j in picked:
+                    add(*posting_to_opportunity(db, user, j, name, source_label=s.label))
+                res.sources.append({"source": f"{s.kind}:{s.token}", "status": "ok", "message": f"Read {total} published job(s); {len(picked)} matched your goal.", "count": len(picked)})
+            sources = []
         for s in sources:
             db.commit()  # never hold a write lock across a network call
             reader = container.ats_reader(s.kind, s.token)
@@ -147,6 +189,8 @@ async def discover_jobs(db: Session, user: User, c: Criteria) -> DiscoveryResult
             else:
                 n = 0
                 for r in out.results:
+                    if _ARTICLE.search(r.title):  # advice pages are not jobs
+                        continue
                     h = registrable(host_of(r.url))
                     canon = canonical_url(r.url)
                     dup = find_duplicate(db, user, canonical=canon)

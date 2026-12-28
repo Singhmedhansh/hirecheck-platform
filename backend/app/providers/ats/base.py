@@ -5,6 +5,7 @@ candidate does not have, so submission is a separate interface and defaults to a
 """
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -102,9 +103,11 @@ class GreenhouseJobBoardProvider(_HttpBase):
         data = await self._get_json(f"{self.BASE}/{self.token}")
         return str(data.get("name", ""))
 
-    async def list_jobs(self, query: str = "") -> list[JobPosting]:
-        data = await self._get_json(f"{self.BASE}/{self.token}/jobs", params={"content": "true"})
-        return [self._norm(j) for j in data.get("jobs", []) if isinstance(j, dict)]
+    async def list_jobs(self, query: str = "", *, content: bool = True) -> list[JobPosting]:
+        """`content=False` returns titles and places only, which is far faster on a board with hundreds of jobs."""
+        data = await self._get_json(f"{self.BASE}/{self.token}/jobs", params={"content": "true"} if content else None)
+        # Cleaning hundreds of HTML descriptions is slow CPU work, so it must not block the server.
+        return await asyncio.to_thread(lambda: [self._norm(j) for j in data.get("jobs", []) if isinstance(j, dict)])
 
     async def get_job(self, job_id: str) -> JobPosting:
         data = await self._get_json(f"{self.BASE}/{self.token}/jobs/{job_id}", params={"questions": "true"})
@@ -142,7 +145,7 @@ class LeverPostingsProvider(_HttpBase):
         data = await self._get_json(f"{self.base}/{self.site}", params={"mode": "json"})
         if not isinstance(data, list):
             raise AtsError("invalid", "Unexpected Lever response.")
-        return [self._norm(p) for p in data if isinstance(p, dict)]
+        return await asyncio.to_thread(lambda: [self._norm(p) for p in data if isinstance(p, dict)])
 
     async def get_job(self, posting_id: str) -> JobPosting:
         data = await self._get_json(f"{self.base}/{self.site}/{posting_id}")

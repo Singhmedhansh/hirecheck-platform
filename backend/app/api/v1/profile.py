@@ -148,7 +148,7 @@ def get_consents(user: User = Depends(get_current_user), db: Session = Depends(g
     return {
         "platform_allows_cloud_ai": get_settings().allow_cloud_ai_for_personal_data,
         "categories": {c: has_cloud_consent(db, user, c) for c in ("profile", "resume", "job_text")},
-        "explanation": "Your profile and resume stay on this computer by default. If the operator enables cloud AI and you opt in below, only that category of data is sent to the configured AI provider for that task.",
+        "explanation": "Your profile and resume stay in your HireCheck account. If you turn on a choice below, only that data goes to our AI provider (Groq or Google Gemini), and only for that task.",
     }
 
 

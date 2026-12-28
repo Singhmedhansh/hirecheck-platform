@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
 import { MatchPanel } from "@/components/MatchPanel";
+import { PageGuide } from "@/components/PageGuide";
 import { useToast } from "@/components/Providers";
 import { Button, Card, EmptyState, ErrorState, Field, Input, LoadingBlock, Notice, PageHeader, Tabs, Textarea } from "@/components/ui";
 import { OpportunityEditor } from "@/components/verification/OpportunityEditor";
@@ -84,6 +85,7 @@ function VerifyInner() {
   return (
     <>
       <PageHeader title="Verify an opportunity" desc="Check a job or internship against official sources before you reply, pay or share anything. Every finding shows its evidence." />
+      <PageGuide id="verify" />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="min-w-0 space-y-5">
           <Card>
@@ -115,8 +117,8 @@ function VerifyInner() {
               )}
               {mode === "upload" && (
                 <div className="space-y-3">
-                  <p className="text-[14.5px] text-steel">Upload a PDF or Word document, or a screenshot. Screenshots need OCR to be installed on this computer; if it is not, you will be told and can paste the text instead.</p>
-                  <input ref={file} type="file" accept=".pdf,.docx,.png,.jpg,.jpeg" className="sr-only" id="opp-file" onChange={(e) => e.target.files?.[0] && fromFile.mutate(e.target.files[0])} />
+                  <p className="text-[14.5px] text-steel">Upload a PDF or Word file of the job notice or offer letter. For a screenshot, type or paste its text under “Paste text” instead.</p>
+                  <input ref={file} type="file" accept=".pdf,.docx" className="sr-only" id="opp-file" onChange={(e) => e.target.files?.[0] && fromFile.mutate(e.target.files[0])} />
                   <Button type="button" loading={fromFile.isPending} onClick={() => file.current?.click()}><FileUp className="size-4" aria-hidden /> Choose a file</Button>
                 </div>
               )}

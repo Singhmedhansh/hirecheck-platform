@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { EmailConnect } from "@/components/EmailConnect";
+import { PageGuide } from "@/components/PageGuide";
+import { AiToggle } from "@/components/AiToggle";
 import { useToast } from "@/components/Providers";
 import { Badge, Button, Card, Checkbox, EmptyState, ErrorState, Field, Input, LoadingBlock, Notice, PageHeader, SectionTitle, Select, Textarea } from "@/components/ui";
 import { ApiError, api, errorText } from "@/lib/api";
@@ -55,7 +57,8 @@ function Outreach() {
   return (
     <>
       <PageHeader title="Recruiter outreach" desc="Write a short, personal email from your confirmed profile. Nothing is ever sent until you press Approve and send, one recipient at a time." />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <PageGuide id="outreach" />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-6">
           <Card>
             <SectionTitle hint="HireCheck never guesses an address or scrapes contacts. Use an address from the listing, the company’s careers page, or someone who gave you permission.">New email</SectionTitle>
@@ -70,7 +73,7 @@ function Outreach() {
               <Field label="Where this address came from" hint="Required before sending."><Input value={source} onChange={(e) => setSource(e.target.value)} placeholder="e.g. the careers page, or the recruiter’s message" /></Field>
               {opp?.recruiter_email && !recipient && <div className="sm:col-span-2"><Button type="button" variant="secondary" size="sm" className="h-auto max-w-full py-2 text-left break-all whitespace-normal" onClick={() => { setRecipient(opp.recruiter_email); setSource("Recruiter address stated in the job listing"); }}>Use the address from the listing ({opp.recruiter_email})</Button></div>}
               <Field label="Tone"><Select value={tone} onChange={(e) => setTone(e.target.value)}><option value="professional">Professional</option><option value="concise">Concise</option><option value="warm">Warm</option></Select></Field>
-              <div className="flex items-end"><Checkbox checked={useAi} onChange={setUseAi} label="AI wording (if enabled and you consented)" /></div>
+              <div className="flex items-end"><AiToggle checked={useAi} onChange={setUseAi} what="Write it with AI" /></div>
               {oppId && (
                 <div className="sm:col-span-2">
                   <p className="mb-1.5 flex items-center gap-1.5 text-[13.5px] font-medium"><Paperclip className="size-4" aria-hidden /> Attachments</p>
