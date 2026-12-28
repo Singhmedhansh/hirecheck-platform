@@ -25,7 +25,7 @@ PAGES = ("careers", "jobs", "contact", "contact-us", "about", "")
 @dataclass
 class HiringContact:
     email: str
-    kind: str  # listing | hiring | general
+    kind: str  # listing | hiring | general | unconfirmed (seen on someone else's page, so never pre-filled)
     source: str
     source_url: str = ""
 
@@ -75,9 +75,15 @@ async def find_hiring_contacts(o: Opportunity, fetcher: SafeFetcher, search=None
     if search is not None and not any(c.kind == "hiring" for c in found.values()):
         res = await search.search(f"{o.company} careers HR email address {domain}", limit=8)
         for r in res.results:
+            own_page = same_org_domain(host_of(r.url), domain)
+            if not own_page and any(host_of(r.url) == p or host_of(r.url).endswith("." + p) for p in _PORTAL_HOSTS):
+                continue  # social posts and message links are not a source for a hiring address
             for addr, kind in published_addresses(f"{r.title} {r.snippet}", domain):
-                found.setdefault(addr, HiringContact(addr, kind, f"Found on a public web page ({r.url})"[:300], r.url))
-    order = {"listing": 0, "hiring": 1, "general": 2}
+                if own_page:
+                    found.setdefault(addr, HiringContact(addr, kind, f"Published on the employer's website ({r.url})"[:300], r.url))
+                else:
+                    found.setdefault(addr, HiringContact(addr, "unconfirmed", f"Mentioned on another website, not confirmed by the employer ({r.url})"[:300], r.url))
+    order = {"listing": 0, "hiring": 1, "general": 2, "unconfirmed": 3}
     return sorted(found.values(), key=lambda c: order[c.kind])[:5]
 
 

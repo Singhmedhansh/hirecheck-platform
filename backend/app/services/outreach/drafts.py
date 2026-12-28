@@ -23,7 +23,8 @@ def _highlights(facts: dict, job: dict) -> dict:
     have = {normalise_skill(s["name"]) for s in facts["skills"]}
     for p in facts["projects"]:
         have |= {normalise_skill(t) for t in p["technologies"]}
-    matched = [s for s in job_skills if s in have][:4] or sorted(have)[:4]
+    own = list(dict.fromkeys(normalise_skill(s["name"]) for s in facts["skills"]))  # the order the user listed them in
+    matched = list(dict.fromkeys(s for s in job_skills if s in have))[:4] or (own + sorted(have - set(own)))[:4]
     title = job.get("role") or ""
     projects = sorted(facts["projects"], key=lambda p: -_relevance(f"{p['name']} {p['description']} {' '.join(p['technologies'])}", job_skills, title))[:2]
     exps = sorted(facts["experiences"], key=lambda e: -_relevance(f"{e['role']} {e['description']} {' '.join(e['bullets'])}", job_skills, title))[:1]
@@ -31,18 +32,27 @@ def _highlights(facts: dict, job: dict) -> dict:
     return {"skills": matched, "projects": projects, "experiences": exps, "education": edu}
 
 
+_VERB = re.compile(r"^(built|led|wrote|made|ran|won|set|cut|grew|[a-z]+ed)\b", re.I)
+
+
+def _first_person(bullet: str) -> str:
+    """A resume bullet ("Built a web app") as a clause that reads as a sentence ("I built a web app")."""
+    clause = bullet[0].lower() + bullet[1:] if bullet[:2].upper() != bullet[:2] else bullet
+    return f"I {clause}" if _VERB.match(bullet) else clause
+
+
 def _evidence_sentence(h: dict) -> str:
     if h["projects"]:
         p = h["projects"][0]
         s = (p["bullets"] or _sentences(p["description"] or p["contribution"]) or [""])[0].rstrip(".")
         if s:
-            return f"In {p['name']}, {s[0].lower() + s[1:] if s[:2].upper() != s[:2] else s}."
+            return f"In {p['name']}, {_first_person(s)}."
         return f"I built {p['name']}."
     if h["experiences"]:
         e = h["experiences"][0]
         s = (e["bullets"] or _sentences(e["description"]) or [""])[0].rstrip(".")
         if s:
-            return f"As {e['role'] or 'a team member'} at {e['organisation']}, {s[0].lower() + s[1:]}."
+            return f"As {e['role'] or 'a team member'} at {e['organisation']}, {_first_person(s)}."
     return ""
 
 

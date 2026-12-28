@@ -102,13 +102,13 @@ function Review({ p }: { p: PreparedApplication }) {
   return (
     <>
       <Card>
-        <SectionTitle hint="Only addresses the employer has published are suggested. HireCheck never guesses one.">2. Who it goes to</SectionTitle>
+        <SectionTitle hint="HireCheck fills in only an address the employer has published, and never guesses one. Check anything marked “Not confirmed” yourself.">2. Who it goes to</SectionTitle>
         {p.contacts.length > 0 ? (
           <ul className="mb-4 space-y-2">
             {p.contacts.map((c) => (
               <li key={c.email} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-3">
                 <div className="min-w-0">
-                  <p className="font-medium break-all">{c.email} <Badge tone={c.kind === "general" ? "neutral" : "good"}>{c.kind === "listing" ? "From the listing" : c.kind === "hiring" ? "Hiring address" : "General address"}</Badge></p>
+                  <p className="font-medium break-all">{c.email} <Badge tone={c.kind === "unconfirmed" ? "warn" : c.kind === "general" ? "neutral" : "good"}>{{ listing: "From the listing", hiring: "Hiring address", general: "General address", unconfirmed: "Not confirmed" }[c.kind]}</Badge></p>
                   <p className="text-[13px] break-words text-steel">{c.source}</p>
                 </div>
                 {to !== c.email && <Button size="sm" variant="secondary" onClick={() => { setTo(c.email); setSource(c.source); }}>Use this</Button>}

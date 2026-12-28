@@ -97,3 +97,24 @@ def test_another_user_cannot_send_my_application(user_client, second_client, wor
     put_profile(user_client)
     p = prepare(user_client, add_job(user_client))
     assert second_client.post(f"/api/v1/outreach/drafts/{p['draft']['id']}/send-application", json={"confirmed_accurate": True}).status_code == 404
+
+
+def test_addresses_from_other_sites_are_never_prefilled_and_social_posts_are_ignored(user_client, world):
+    from app.providers.search.base import SearchResult, SearchRouter
+    from tests.helpers import FakeSearch
+
+    hit = lambda url: SearchResult(title="x", url=url, snippet="write to jobs@acme-robotics.example", provider="fake")  # noqa: E731
+    put_profile(user_client)
+    world["search"] = SearchRouter({"fake": FakeSearch([hit("https://www.instagram.com/reel/abc")])}, ["fake"])
+    assert prepare(user_client, add_job(user_client))["contacts"] == []
+    world["search"] = SearchRouter({"fake": FakeSearch([hit("https://blog.example.org/post")])}, ["fake"])
+    p = prepare(user_client, add_job(user_client, role="Data Intern"))
+    assert [c["kind"] for c in p["contacts"]] == ["unconfirmed"] and p["draft"]["recipient"] == ""
+    world["search"] = SearchRouter({"fake": FakeSearch([hit("https://acme-robotics.example/join-us")])}, ["fake"])
+    assert prepare(user_client, add_job(user_client, role="Web Intern"))["draft"]["recipient"] == "jobs@acme-robotics.example"
+
+
+def test_email_reads_as_a_sentence_and_keeps_the_users_skill_order(user_client, world):
+    put_profile(user_client)
+    p = prepare(user_client, add_job(user_client, role="Office Assistant", description="Greeting visitors and filing papers at reception."))
+    assert "In Campus Cab Pool, I built REST APIs" in p["draft"]["body"] and p["skills"][:2] == ["Python", "SQL"]

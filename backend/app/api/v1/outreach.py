@@ -172,7 +172,7 @@ async def prepare_application(body: PrepareIn, user: User = Depends(get_current_
         raise HTTPException(422, "Add your name to your profile first.")
     db.commit()  # never hold a write lock across a network call
     contacts = as_dicts(await find_hiring_contacts(opp, container.get_fetcher(), container.get_search(user.id)))
-    best = contacts[0] if contacts else None
+    best = next((c for c in contacts if c["kind"] != "unconfirmed"), None)  # an unconfirmed address is the user's call
     resume = await generate_resume(GenerateIn(opportunity_id=opp.id), user, db)
     subject, text, skills = application_email(facts, job_dict(opp))
     d = EmailDraft(user_id=user.id, opportunity_id=opp.id, recipient=best["email"] if best else "", recipient_source=best["source"] if best else "", subject=subject, body=text, attachments=[{"type": "resume", "id": resume["id"]}])
