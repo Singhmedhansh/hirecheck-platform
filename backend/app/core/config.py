@@ -83,6 +83,19 @@ class Settings(BaseSettings):
     google_client_secret: str = ""
     google_redirect_uri: str = "http://127.0.0.1:3000/api/v1/outreach/google/callback"
 
+    # --- platform email (Resend; optional) ---
+    # Lets named accounts send approved applications without connecting a mailbox. It sends from the operator's own
+    # domain, so it stays off for everyone who is not listed: an open sign-up must never become an open mail relay.
+    resend_api_key: str = ""
+    resend_from: str = ""  # an address on a domain verified in Resend
+    resend_allowed_users: str = ""  # comma-separated account emails
+    resend_daily_cap: int = 10  # across all accounts
+
+    # --- hosting ---
+    # Free hosts sleep when idle, which wipes a SQLite file. Until this ISO time the app requests its own public URL.
+    keep_awake_until: str = ""
+    render_external_url: str = ""
+
     # --- limits ---
     max_agent_opportunities: int = 10
     max_emails_per_day: int = 5

@@ -39,7 +39,7 @@ def app_out(db: Session, a: Application, detail: bool = False) -> dict:
         "status": a.status, "submission_mode": a.submission_mode, "external_id": a.external_id, "official_url": a.official_url, "resume_version_id": a.resume_version_id, "cover_letter_id": a.cover_letter_id,
         "email_draft_id": a.email_draft_id, "credibility_score": a.credibility_score, "credibility_verdict": a.credibility_verdict, "match_score": a.match_score, "applied_at": a.applied_at,
         "followup_at": a.followup_at, "notes": a.notes, "updated_at": a.updated_at, "created_at": a.created_at,
-        "status_note": {"HANDOFF_READY": "Prepared. You still need to submit on the employer's site, then confirm here.", "SUBMITTED": "Submitted through the employer's job-board API.", "USER_CONFIRMED_SUBMITTED": "You confirmed you submitted this yourself."}.get(a.status, ""),
+        "status_note": {"HANDOFF_READY": "Prepared. You still need to submit on the employer's site, then confirm here.", "EMAILED": "You applied by email. The email service accepted it; that does not mean the employer has read it.", "SUBMITTED": "Submitted through the employer's job-board API.", "USER_CONFIRMED_SUBMITTED": "You confirmed you submitted this yourself."}.get(a.status, ""),
     }
     if detail:
         d["answers"] = a.answers

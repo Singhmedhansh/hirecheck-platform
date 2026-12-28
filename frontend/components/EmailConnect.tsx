@@ -46,6 +46,7 @@ export function EmailConnect() {
     <Card>
       <SectionTitle hint="Connect only if you want HireCheck to send recruiter emails for you. Every email still needs your approval.">Email sending</SectionTitle>
       <div className="space-y-4">
+        {c?.platform_sender && <Notice kind="success">HireCheck can send for this account. Approved emails go out in your name through HireCheck, and replies come to you. Connect your own mailbox below to send from your own address instead.</Notice>}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-4">
           <div className="min-w-0">
             <p className="flex items-center gap-2 font-medium"><Mail className="size-4" aria-hidden /> Gmail {has("gmail") && <Badge tone="good">Connected</Badge>}</p>

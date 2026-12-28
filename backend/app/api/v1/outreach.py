@@ -11,16 +11,18 @@ from sqlalchemy.orm import Session
 from ...core.config import get_settings
 from ...core.database import get_db
 from ...core.security import token_digest
-from ...models import EmailDraft, OAuthState, Opportunity, ProviderConnection, User
+from ...models import EmailDraft, OAuthState, Opportunity, ProviderConnection, ResumeVersion, User
 from ...models.base import utcnow
 from ...providers.email.base import SmtpProvider, email_from_id_token, google_auth_url, google_exchange_code, mailto_url, pkce_pair
 from ...schemas.common import Message
 from ...services import container
-from ...services.outreach.drafts import TONES, ai_text, email_template, split_subject
-from ...services.outreach.sender import EDITABLE, SendError, daily_limit, get_connection, save_connection, send_draft, sent_today, validate_recipient
+from ...services.outreach.drafts import TONES, ai_text, application_email, email_template, split_subject
+from ...services.applications.core import event, get_or_create_application, refresh_scores
+from ...services.outreach.contacts import as_dicts, find_hiring_contacts
+from ...services.outreach.sender import EDITABLE, SendError, build_provider, daily_limit, get_connection, platform_sender_ready, save_connection, send_draft, sent_today, validate_recipient
 from ...services.profile import cloud_allowed, confirmed_facts, get_or_create_profile
-from ..deps import _aware, audit, get_current_user, owned
-from .resumes import job_dict
+from ..deps import _aware, audit, get_current_user, owned, rate_limit
+from .resumes import GenerateIn, export_resume, generate_resume, get_resume, job_dict, review_resume
 
 router = APIRouter(prefix="/outreach", tags=["outreach"])
 
@@ -143,7 +145,7 @@ def open_mailto(did: str, user: User = Depends(get_current_user), db: Session = 
 
 class SendIn(BaseModel):
     acknowledge_risk: bool = False
-    provider: str | None = Field(None, pattern="^(gmail|smtp)$")
+    provider: str | None = Field(None, pattern="^(gmail|smtp|resend)$")
 
 
 @router.post("/drafts/{did}/approve-and-send")
@@ -153,6 +155,66 @@ async def approve_and_send(did: str, body: SendIn, user: User = Depends(get_curr
         d = await send_draft(db, user, d, acknowledge_risk=body.acknowledge_risk, provider_name=body.provider)
     except SendError as e:
         raise HTTPException(e.status, e.message)
+    return draft_out(d)
+
+
+# ===================== apply by email =====================
+class PrepareIn(BaseModel):
+    opportunity_id: str
+
+
+@router.post("/applications/prepare", status_code=201, dependencies=[Depends(rate_limit("email_apply", 10))])
+async def prepare_application(body: PrepareIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Build everything for one emailed application. Nothing is sent, and the resume still needs the user's review."""
+    opp = owned(db, Opportunity, body.opportunity_id, user)
+    facts = confirmed_facts(get_or_create_profile(db, user))
+    if not facts["profile"]["full_name"]:
+        raise HTTPException(422, "Add your name to your profile first.")
+    db.commit()  # never hold a write lock across a network call
+    contacts = as_dicts(await find_hiring_contacts(opp, container.get_fetcher(), container.get_search(user.id)))
+    best = contacts[0] if contacts else None
+    resume = await generate_resume(GenerateIn(opportunity_id=opp.id), user, db)
+    subject, text, skills = application_email(facts, job_dict(opp))
+    d = EmailDraft(user_id=user.id, opportunity_id=opp.id, recipient=best["email"] if best else "", recipient_source=best["source"] if best else "", subject=subject, body=text, attachments=[{"type": "resume", "id": resume["id"]}])
+    db.add(d)
+    db.commit()
+    sender, provider = build_provider(db, user)
+    return {"draft": draft_out(d), "resume": resume, "contacts": contacts, "skills": skills, "sender": sender, "sender_address": getattr(provider, "address", "") if sender == "resend" else ""}
+
+
+class SendApplicationIn(BaseModel):
+    confirmed_accurate: bool
+    acknowledge_risk: bool = False
+
+
+@router.post("/drafts/{did}/send-application")
+async def send_application(did: str, body: SendApplicationIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The user approved this exact email and resume: export the reviewed resume, send once, then record it in the tracker."""
+    d = owned(db, EmailDraft, did, user)
+    if not d.opportunity_id:
+        raise HTTPException(422, "This email is not linked to a job.")
+    opp = owned(db, Opportunity, d.opportunity_id, user)
+    if not body.confirmed_accurate:
+        raise HTTPException(422, "Confirm that the resume and email are accurate before sending.")
+    if d.status not in EDITABLE:
+        raise HTTPException(409, "This application was already sent or cancelled. HireCheck will not send it twice.")
+    rid = next((a.get("id", "") for a in d.attachments or [] if a.get("type") == "resume"), "")
+    if not rid:
+        raise HTTPException(409, "Attach a resume before applying.")
+    if not get_resume(rid, user, db)["has_pdf"]:
+        review_resume(rid, user, db)
+        export_resume(rid, user, db)
+    try:
+        d = await send_draft(db, user, d, acknowledge_risk=body.acknowledge_risk)
+    except SendError as e:
+        raise HTTPException(e.status, e.message)
+    if d.status == "SENT":
+        a, _ = get_or_create_application(db, user, opp)
+        a.status, a.submission_mode, a.applied_at = "EMAILED", "email", d.sent_at
+        a.resume_version_id, a.email_draft_id = db.get(ResumeVersion, rid).id, d.id
+        refresh_scores(db, a)
+        event(db, user.id, a.id, "applied_by_email", f"To {d.recipient}. {d.recipient_source}", "user")
+        db.commit()
     return draft_out(d)
 
 
@@ -182,6 +244,7 @@ def connections(user: User = Depends(get_current_user), db: Session = Depends(ge
     return {
         "gmail_available": bool(s.google_client_id and s.google_client_secret),
         "connections": [{"provider": c.provider, "account": c.account_label, "status": c.status} for c in rows],  # secrets are never returned
+        "platform_sender": platform_sender_ready(user),
         "mailto": True,
         "daily_limit": daily_limit(db, user),
         "sent_today": sent_today(db, user),
@@ -251,8 +314,6 @@ def put_smtp(body: SmtpIn, user: User = Depends(get_current_user), db: Session =
 
 @router.post("/connections/smtp/test")
 def test_smtp(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    from ...services.outreach.sender import build_provider
-
     name, p = build_provider(db, user, "smtp")
     if not isinstance(p, SmtpProvider):
         raise HTTPException(409, "SMTP is not saved yet.")

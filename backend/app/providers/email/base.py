@@ -9,7 +9,7 @@ import smtplib
 import ssl
 from dataclasses import dataclass, field
 from email.message import EmailMessage as MimeMessage
-from email.utils import formataddr, make_msgid
+from email.utils import formataddr, make_msgid, parseaddr
 from urllib.parse import quote, urlencode
 
 import httpx
@@ -29,6 +29,8 @@ class OutgoingEmail:
     body: str
     from_name: str = ""
     from_email: str = ""
+    reply_to: str = ""
+    idempotency_key: str = ""
     attachments: list[Attachment] = field(default_factory=list)
 
 
@@ -45,6 +47,8 @@ def _mime(msg: OutgoingEmail) -> MimeMessage:
     m["Subject"] = msg.subject
     if msg.from_email:
         m["From"] = formataddr((msg.from_name, msg.from_email)) if msg.from_name else msg.from_email
+    if msg.reply_to:
+        m["Reply-To"] = msg.reply_to
     m["Message-ID"] = make_msgid(domain="hirecheck.local")
     m.set_content(msg.body)
     for a in msg.attachments:
@@ -191,6 +195,49 @@ class SmtpProvider:
             return False, "The mail server rejected the username or app password."
         except Exception as e:
             return False, f"Could not reach the mail server ({type(e).__name__})."
+
+
+# --------------------------- Resend (platform sender) ---------------------------
+RESEND_SEND = "https://api.resend.com/emails"
+
+
+class ResendProvider:
+    """Sends from the platform's verified domain, names the applicant, and routes replies to the applicant."""
+
+    name = "resend"
+
+    def __init__(self, *, api_key: str, sender: str, client: httpx.AsyncClient | None = None):
+        self.api_key, self.address, self._client = api_key, parseaddr(sender)[1], client
+
+    async def send(self, msg: OutgoingEmail) -> SendResult:
+        label = f"{msg.from_name} via HireCheck" if msg.from_name else "HireCheck"
+        payload = {"from": formataddr((label, self.address)), "to": [msg.to], "subject": msg.subject, "text": msg.body}
+        if msg.reply_to:
+            payload["reply_to"] = msg.reply_to
+        if msg.attachments:
+            payload["attachments"] = [{"filename": a.filename, "content": base64.b64encode(a.data).decode()} for a in msg.attachments]
+        headers = {"Authorization": f"Bearer {self.api_key}"}
+        if msg.idempotency_key:
+            headers["Idempotency-Key"] = msg.idempotency_key
+        c = self._client or httpx.AsyncClient(timeout=30)
+        try:
+            r = await c.post(RESEND_SEND, json=payload, headers=headers)
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            return SendResult("FAILED", error="The email service could not be reached. Nothing was sent.")
+        except httpx.HTTPError:
+            return SendResult("UNKNOWN", error="The email service did not answer in time. The email may or may not have been sent.")
+        finally:
+            if self._client is None:
+                await c.aclose()
+        if r.status_code in (200, 201):
+            return SendResult("SENT", message_id=str(r.json().get("id", "")))
+        if r.status_code in (401, 403):
+            return SendResult("FAILED", error="The email service refused the platform's key or sending domain. Nothing was sent.")
+        if r.status_code == 429:
+            return SendResult("FAILED", error="The email service's sending limit was reached. Try again later. Nothing was sent.")
+        if r.status_code >= 500:
+            return SendResult("UNKNOWN", error="The email service had an error. The email may or may not have been sent.")
+        return SendResult("FAILED", error="The email service rejected the message. Check the recipient address. Nothing was sent.")
 
 
 def mailto_url(to: str, subject: str, body: str) -> str:

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Briefcase, FileUp, Link2, Mail, Scale, Sparkles, Type } from "lucide-react";
+import { Briefcase, FileUp, Link2, Mail, Scale, Send, Sparkles, Type } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
@@ -212,6 +212,7 @@ function Active({ id }: { id: string }) {
           <Button variant="secondary" size="sm" onClick={() => doMatch.mutate()} loading={doMatch.isPending}><Scale className="size-4" aria-hidden /> Compare with my profile</Button>
           <Button variant="secondary" size="sm" onClick={() => track.mutate()} loading={track.isPending}><Briefcase className="size-4" aria-hidden /> Track</Button>
           <Link href={`/resume-studio?opportunity=${o.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-[13px] font-medium hover:bg-neutral-soft"><Sparkles className="size-4" aria-hidden /> Resume</Link>
+          <Link href={`/apply?opportunity=${o.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-ink px-3 text-[13px] font-medium text-white hover:bg-[#1b2c45]"><Send className="size-4" aria-hidden /> Apply by email</Link>
           <Link href={`/outreach?opportunity=${o.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-[13px] font-medium hover:bg-neutral-soft"><Mail className="size-4" aria-hidden /> Email</Link>
         </div>
       </Card>

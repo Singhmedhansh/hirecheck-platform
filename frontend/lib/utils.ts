@@ -64,7 +64,7 @@ export function verdictTone(verdict: string | undefined | null, risk?: string): 
 }
 
 export function statusTone(status: string): Tone {
-  if (["SUBMITTED", "USER_CONFIRMED_SUBMITTED", "OFFER", "PASS", "SENT", "EXECUTED"].includes(status)) return "good";
+  if (["SUBMITTED", "EMAILED", "USER_CONFIRMED_SUBMITTED", "OFFER", "PASS", "SENT", "EXECUTED"].includes(status)) return "good";
   if (["INTERVIEW", "HANDOFF_READY", "PREPARATION_READY", "MATCHED", "APPROVED"].includes(status)) return "blue";
   if (["AWAITING_APPROVAL", "NEEDS_REVIEW", "CONCERN", "PENDING", "DRAFT_OPENED_NOT_SENT", "SEND_STATUS_UNKNOWN"].includes(status)) return "warn";
   if (["HIGH_RISK", "FAILED", "FAIL", "REJECTED", "CANCELLED", "WITHDRAWN"].includes(status)) return "risk";

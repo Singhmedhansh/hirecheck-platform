@@ -8,3 +8,4 @@
 - No per-check retry button, no verification history list UI, no provider health dashboard, no employer identity cache table yet.
 - Render free tier cold start (about 40 s) and ephemeral disk unless Postgres is configured.
 - Gmail sending needs the user's OAuth consent and a configured Google client; not exercised against real Gmail here.
+- Apply by email only suggests addresses an employer has published. Many employers publish none, and "Emailed" means the email service accepted it, not that anyone read it.

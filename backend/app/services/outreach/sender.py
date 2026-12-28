@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import uuid
 from datetime import timedelta
 
@@ -14,7 +15,7 @@ from ...core.config import get_settings
 from ...core.security import decrypt_secret, encrypt_secret, storage_path
 from ...models import CoverLetter, EmailDraft, Opportunity, ProviderConnection, ResumeVersion, User, UserSettings
 from ...models.base import utcnow
-from ...providers.email.base import Attachment, GmailProvider, OutgoingEmail, SmtpProvider
+from ...providers.email.base import Attachment, GmailProvider, OutgoingEmail, ResendProvider, SmtpProvider
 from .. import container
 from ..opportunities import latest_run
 
@@ -50,8 +51,20 @@ def get_connection(db: Session, user: User, provider: str) -> ProviderConnection
     return db.scalar(select(ProviderConnection).where(ProviderConnection.user_id == user.id, ProviderConnection.provider == provider, ProviderConnection.enabled.is_(True)))
 
 
+def platform_sender_ready(user: User) -> bool:
+    """The operator's Resend account may be used only by accounts the operator listed."""
+    s = get_settings()
+    allowed = {e.strip().lower() for e in s.resend_allowed_users.split(",") if e.strip()}
+    return bool(s.resend_api_key and "@" in s.resend_from) and user.email.lower() in allowed
+
+
+def _platform_sent_today(db: Session) -> int:
+    since = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    return db.scalar(select(func.count()).select_from(EmailDraft).where(EmailDraft.provider == "resend", EmailDraft.status.in_(("SENT", "SENDING", "SEND_STATUS_UNKNOWN")), EmailDraft.approved_at >= since)) or 0
+
+
 def build_provider(db: Session, user: User, name: str | None = None):
-    """Return (provider_name, provider) for the user's connected sender, preferring Gmail, or (None, None)."""
+    """Return (provider_name, provider): the user's own Gmail or SMTP first, then the platform sender if allowed, or (None, None)."""
     o = container.overrides.get("email_provider")
     if o is not None:
         p = o(name) if callable(o) else o
@@ -68,6 +81,8 @@ def build_provider(db: Session, user: User, name: str | None = None):
             return "gmail", GmailProvider(client_id=s.google_client_id, client_secret=s.google_client_secret, refresh_token=sec["refresh_token"], account=conn.account_label)
         if pname == "smtp":
             return "smtp", SmtpProvider(host=sec["host"], port=int(sec["port"]), username=sec["username"], app_password=sec["app_password"], from_name=sec.get("from_name", ""), use_tls=bool(sec.get("use_tls", True)))
+    if name in (None, "resend") and platform_sender_ready(user):
+        return "resend", ResendProvider(api_key=s.resend_api_key, sender=s.resend_from, client=container.get_http_client())
     return None, None
 
 
@@ -90,6 +105,8 @@ def daily_limit(db: Session, user: User) -> int:
 
 
 def _attachments(db: Session, user: User, items: list[dict]) -> list[Attachment]:
+    from ..profile import get_or_create_profile
+
     out = []
     root = get_settings().generated_dir
     for it in items:
@@ -106,6 +123,8 @@ def _attachments(db: Session, user: User, items: list[dict]) -> list[Attachment]
         if not rel.startswith(user.id + "/") or not p.is_file():
             raise SendError(404, "An attachment file is missing.")
         label = "resume" if it["type"] == "resume" else "cover-letter"
+        who = re.sub(r"[^A-Za-z0-9]+", "-", get_or_create_profile(db, user).full_name).strip("-")
+        label = f"{who}-{label}" if who else label
         out.append(Attachment(filename=f"{label}{p.suffix}", data=p.read_bytes(), mime="application/pdf" if p.suffix == ".pdf" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
     return out
 
@@ -134,6 +153,8 @@ async def send_draft(db: Session, user: User, draft: EmailDraft, *, acknowledge_
     pname, provider = build_provider(db, user, provider_name)
     if provider is None:
         raise SendError(409, "No sending account is connected. Connect Gmail or SMTP in Settings, or open this draft in your email app (it will stay marked as not sent).")
+    if pname == "resend" and _platform_sent_today(db) >= get_settings().resend_daily_cap:
+        raise SendError(429, "HireCheck's shared sending limit for today was reached. Connect your own mailbox in Settings, or try again tomorrow.")
     attachments = _attachments(db, user, draft.attachments or [])
 
     # Atomic once-only claim: only one request can move the draft into SENDING.
@@ -146,7 +167,8 @@ async def send_draft(db: Session, user: User, draft: EmailDraft, *, acknowledge_
 
     from ..profile import get_or_create_profile
 
-    result = await provider.send(OutgoingEmail(to=to, subject=draft.subject, body=draft.body, from_name=get_or_create_profile(db, user).full_name, attachments=attachments))
+    profile = get_or_create_profile(db, user)
+    result = await provider.send(OutgoingEmail(to=to, subject=draft.subject, body=draft.body, from_name=profile.full_name, reply_to=profile.email or user.email, idempotency_key=key, attachments=attachments))
     draft = db.get(EmailDraft, draft.id)
     if result.status == "SENT":
         draft.status, draft.sent_at, draft.provider_message_id = "SENT", utcnow(), result.message_id

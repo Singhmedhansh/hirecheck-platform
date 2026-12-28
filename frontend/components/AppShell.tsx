@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, Briefcase, FileText, Gauge, LayoutDashboard, LogOut, Mail, Menu, Search, Settings, ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
+import { BadgeCheck, Briefcase, FileText, Gauge, LayoutDashboard, LogOut, Mail, Menu, Search, Send, Settings, ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -18,6 +18,7 @@ const NAV = [
   { href: "/discover", label: "Discover jobs", Icon: Search },
   { href: "/profile", label: "My profile", Icon: UserRound },
   { href: "/resume-studio", label: "Resume studio", Icon: FileText },
+  { href: "/apply", label: "Apply by email", Icon: Send },
   { href: "/outreach", label: "Recruiter outreach", Icon: Mail },
   { href: "/agent", label: "Application agent", Icon: Sparkles },
   { href: "/approvals", label: "Approval queue", Icon: BadgeCheck },

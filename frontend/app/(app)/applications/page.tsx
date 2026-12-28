@@ -15,7 +15,7 @@ const COLUMNS: { title: string; statuses: string[] }[] = [
   { title: "Discovered", statuses: ["DRAFT", "DISCOVERED", "VERIFYING", "MATCHED"] },
   { title: "Needs attention", statuses: ["NEEDS_REVIEW", "HIGH_RISK", "FAILED"] },
   { title: "Ready", statuses: ["PREPARATION_READY", "AWAITING_APPROVAL", "HANDOFF_READY"] },
-  { title: "Applied", statuses: ["SUBMITTED", "USER_CONFIRMED_SUBMITTED"] },
+  { title: "Applied", statuses: ["SUBMITTED", "EMAILED", "USER_CONFIRMED_SUBMITTED"] },
   { title: "In progress", statuses: ["INTERVIEW", "OFFER"] },
   { title: "Closed", statuses: ["REJECTED", "WITHDRAWN", "CANCELLED"] },
 ];
@@ -141,7 +141,7 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
               )}
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="sm" variant="secondary" onClick={() => prepare.mutate()} loading={prepare.isPending}>{a.resume_version_id ? "Refresh pack" : "Prepare pack"}</Button>
-                {a.resume_version_id && !["SUBMITTED", "USER_CONFIRMED_SUBMITTED"].includes(a.status) && <Button size="sm" onClick={() => submit.mutate()} loading={submit.isPending}>Request approval to apply</Button>}
+                {a.resume_version_id && !["SUBMITTED", "EMAILED", "USER_CONFIRMED_SUBMITTED"].includes(a.status) && <Button size="sm" onClick={() => submit.mutate()} loading={submit.isPending}>Request approval to apply</Button>}
               </div>
               {(a.approvals ?? []).filter((x) => x.status === "PENDING").length > 0 && <p className="mt-3 text-[13.5px]">Waiting in the <Link className="text-blue underline" href="/approvals">Approval queue</Link>.</p>}
             </Card>

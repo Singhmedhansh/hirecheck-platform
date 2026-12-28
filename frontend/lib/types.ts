@@ -68,8 +68,10 @@ export type Draft = {
   id: string; opportunity_id: string | null; recipient: string; recipient_source: string; subject: string; body: string; tone: string; attachments: { type: string; id: string }[];
   status: string; provider: string; error: string; generated_by: string; sent_at: string | null; created_at: string; updated_at: string; status_note: string; warnings?: string[];
 };
+export type HiringContact = { email: string; kind: "listing" | "hiring" | "general"; source: string; source_url: string };
+export type PreparedApplication = { draft: Draft; resume: Resume; contacts: HiringContact[]; skills: string[]; sender: string | null; sender_address: string };
 export type DraftList = { drafts: Draft[]; sent_today: number; daily_limit: number };
-export type Connections = { gmail_available: boolean; connections: { provider: string; account: string; status: string }[]; mailto: boolean; daily_limit: number; sent_today: number };
+export type Connections = { gmail_available: boolean; connections: { provider: string; account: string; status: string }[]; platform_sender?: boolean; mailto: boolean; daily_limit: number; sent_today: number };
 
 export type Application = {
   id: string; opportunity_id: string; company: string; role: string; location: string; source: string; status: string; submission_mode: string; external_id: string; official_url: string;

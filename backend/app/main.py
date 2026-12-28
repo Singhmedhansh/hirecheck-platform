@@ -18,6 +18,35 @@ log = logging.getLogger("hirecheck")
 MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
 
 
+def start_keep_awake():
+    """Until KEEP_AWAKE_UNTIL, request our own public URL so an idle free host does not sleep and wipe its disk."""
+    import asyncio
+    from datetime import datetime, timezone
+
+    import httpx
+
+    s = get_settings()
+    if not (s.keep_awake_until and s.render_external_url):
+        return None
+    try:
+        until = datetime.fromisoformat(s.keep_awake_until)
+    except ValueError:
+        log.warning("KEEP_AWAKE_UNTIL is not a valid ISO time; ignoring it")
+        return None
+    until = until if until.tzinfo else until.replace(tzinfo=timezone.utc)
+
+    async def loop():
+        async with httpx.AsyncClient(timeout=30) as client:
+            while datetime.now(timezone.utc) < until:
+                await asyncio.sleep(300)
+                try:
+                    await client.get(f"{s.render_external_url}/api/v1/health")
+                except httpx.HTTPError:
+                    log.warning("keep-awake request failed")
+
+    return asyncio.create_task(loop())
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     configure_logging()
@@ -26,6 +55,7 @@ async def lifespan(_: FastAPI):
 
     recover_interrupted()
     stop = task = None
+    awake = start_keep_awake()
     if get_settings().run_worker_in_process:
         # Single-process hosting (e.g. a free web service with no separate worker). Use ONE instance only.
         import asyncio
@@ -38,6 +68,8 @@ async def lifespan(_: FastAPI):
     try:
         yield
     finally:
+        if awake is not None:
+            awake.cancel()
         if stop is not None and task is not None:
             stop.set()
             await task

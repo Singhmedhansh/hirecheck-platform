@@ -96,6 +96,29 @@ def email_template(facts: dict, job: dict, tone: str = "professional") -> tuple[
     return subject, body
 
 
+def application_email(facts: dict, job: dict) -> tuple[str, str, list[str]]:
+    """A direct application to an employer's hiring address: who I am, the role, my relevant skills, resume attached.
+
+    Returns (subject, body, skills named). Uses confirmed facts only, and says "you ask for" only when the job does.
+    """
+    h = _highlights(facts, job)
+    p = facts["profile"]
+    name = p["full_name"] or "Your name"
+    role, company = job.get("role") or "the open role", job.get("company") or "your company"
+    asked = {normalise_skill(s) for s in (job.get("required_skills") or []) + (job.get("preferred_skills") or [])}
+    greet = f"Dear {job['recruiter_name']}," if job.get("recruiter_name") else "Dear Hiring Team,"
+    intro = " ".join(x for x in (f"My name is {name}, and I would like to apply for the {role} position at {company}.", _edu_phrase(h)) if x)
+    skills = ""
+    if h["skills"]:
+        lead = "Skills you ask for that I have worked with:" if set(h["skills"]) <= asked else "My main skills:"
+        skills = lead + "\n" + "\n".join(f"- {s}" for s in h["skills"])
+    links = [u for u in (p["github_url"], p["linkedin_url"], p["portfolio_url"]) if u][:2]
+    close = "My resume is attached. If this role is still open, I would welcome the chance to discuss it. If someone else handles hiring for it, I would be grateful if you could point me to them."
+    sign = "\n".join(x for x in ("Kind regards,", name, p.get("phone") or "", *links) if x)
+    body = "\n\n".join(x for x in (greet, intro, skills, _evidence_sentence(h), close, sign) if x.strip())
+    return f"Application for {role} - {name}", body, h["skills"]
+
+
 async def ai_text(kind: str, facts: dict, job: dict, tone: str, router: LLMRouter, allow_cloud: bool) -> tuple[str | None, str, list[str]]:
     """Return (text or None, provider, warnings). None => caller uses the template."""
     allowed = {normalise_skill(s["name"]) for s in facts["skills"]}
