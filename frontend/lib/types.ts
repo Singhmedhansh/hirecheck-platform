@@ -69,7 +69,7 @@ export type Draft = {
   status: string; provider: string; error: string; generated_by: string; sent_at: string | null; created_at: string; updated_at: string; status_note: string; warnings?: string[];
 };
 export type HiringContact = { email: string; kind: "listing" | "hiring" | "general" | "unconfirmed"; source: string; source_url: string };
-export type PreparedApplication = { draft: Draft; resume: Resume; contacts: HiringContact[]; skills: string[]; sender: string | null; sender_address: string };
+export type PreparedApplication = { draft: Draft; resume: Resume; contacts: HiringContact[]; skills: string[]; warnings?: string[]; sender: string | null; sender_address: string };
 export type DraftList = { drafts: Draft[]; sent_today: number; daily_limit: number };
 export type Connections = { gmail_available: boolean; connections: { provider: string; account: string; status: string }[]; platform_sender?: boolean; mailto: boolean; daily_limit: number; sent_today: number };
 
@@ -94,6 +94,7 @@ export type AgentRun = {
   id: string; status: string; stage: string; progress: number; settings: Record<string, unknown>; summary: Record<string, unknown>; error: string; cancel_requested: boolean;
   started_at: string | null; completed_at: string | null; created_at: string; items?: AgentItem[];
 };
+export type AgentDecision = { title: string; text: string; by: string; at: string };
 export type AgentSettings = {
   roles: string[]; locations: string[]; work_modes: string[]; job_types: string[]; min_match: number; min_credibility: number; min_coverage: number;
   max_opportunities: number; prepare_only: boolean; include_saved_sources: boolean; use_search: boolean;

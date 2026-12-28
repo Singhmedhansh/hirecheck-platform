@@ -1,5 +1,6 @@
 """The application agent: discover -> verify -> gate -> match -> prepare -> queue for approval.
 
+Given a goal, it also plans its own search and may change that plan once after seeing the results (see planner.py).
 It PREPARES and PROPOSES. It never sends an email or submits an application: those run only in
 `execute_approval`, after a person approves that specific action. Runs persist progress in SQLite, honour
 cancellation between steps, and respect each user's own preferences and thresholds.
@@ -14,11 +15,15 @@ from ...core.config import get_settings
 from ...core.database import session_scope
 from ...models import AgentRun, AgentRunItem, Application, Opportunity, User, UserSettings
 from ...models.base import utcnow
+from .. import container
 from ..applications.core import event, gate_reason, get_or_create_application, prepare_pack, propose_actions, refresh_scores
 from ..discovery.service import Criteria, discover_jobs
 from ..matching.engine import compute_match
 from ..opportunities import latest_run, run_verification
-from ..profile import cloud_allowed, get_or_create_profile
+from ..outreach.contacts import find_hiring_contacts
+from ..outreach.drafts import compose_application
+from ..profile import cloud_allowed, confirmed_facts, get_or_create_profile
+from .planner import STARTER_BOARDS, Plan, decide_next, make_plan
 from ...models import MatchRun
 
 log = logging.getLogger(__name__)
@@ -49,6 +54,48 @@ def _cancelled(run_id: str) -> bool:
         return bool(r and r.cancel_requested)
 
 
+def _stop_cancelled(run_id: str) -> None:
+    with session_scope() as db:
+        run = db.get(AgentRun, run_id)
+        run.status, run.stage, run.completed_at = "CANCELLED", "Cancelled by you. No further actions were taken.", utcnow()
+
+
+def _log_decision(run_id: str, title: str, text: str, by: str) -> None:
+    """Every choice the agent makes is stored in plain words, so the user can see what it did and why."""
+    with session_scope() as db:
+        run = db.get(AgentRun, run_id)
+        run.summary = {**run.summary, "decisions": [*run.summary.get("decisions", []), {"title": title, "text": text, "by": by, "at": utcnow().isoformat()}]}
+
+
+def _apply_plan(run_id: str, cfg: dict, plan: Plan, by: str, title: str) -> None:
+    cfg.update(roles=plan.roles, locations=plan.locations, job_types=plan.job_types, work_modes=plan.work_modes, employers=plan.employers, min_match=plan.min_match)
+    names = ", ".join(STARTER_BOARDS[e][2] for e in plan.employers)
+    where = f" in {plan.locations[0]}" if plan.locations else ""
+    _log_decision(run_id, title, f"{plan.reason} Searching {names} for {', '.join(plan.roles)}{where}, with a minimum match of {plan.min_match}.".strip(), by)
+    with session_scope() as db:
+        db.get(AgentRun, run_id).settings = dict(cfg)
+
+
+async def _discover(run_id: str, user_id: str, cfg: dict, seen: set[str], done: float) -> list[str]:
+    with session_scope() as db:
+        user, run = db.get(User, user_id), db.get(AgentRun, run_id)
+        run.stage, run.progress = "Discovering opportunities", 8 + int(85 * done)
+        db.commit()
+        confirmed_skills = [s.name for s in get_or_create_profile(db, user).skills if s.confirmed][:8]
+        crit = Criteria(keywords=cfg["roles"][:4], skills=[] if cfg.get("goal") else confirmed_skills, location=(cfg["locations"] or [""])[0], work_mode=(cfg["work_modes"] or [""])[0], job_type=(cfg["job_types"] or [""])[0],
+                        use_boards=bool(cfg.get("include_saved_sources", True)) or bool(cfg.get("employers")), use_search=bool(cfg.get("use_search", True)), limit=cfg["max_opportunities"] * 2,
+                        extra_boards=[STARTER_BOARDS[e] for e in cfg.get("employers") or []])
+        found = await discover_jobs(db, user, crit)
+        profile = get_or_create_profile(db, user)
+        fresh = [o for o in found.opportunities if o.id not in seen]
+        ranked = sorted(fresh, key=lambda o: -compute_match(profile, o).score)[: cfg["max_opportunities"]]
+        for o in ranked:
+            db.add(AgentRunItem(user_id=user_id, run_id=run_id, opportunity_id=o.id, title=f"{o.role} at {o.company}".strip(), steps=[{"step": "discover", "status": "ok", "detail": f"Found via {o.source_type}", "at": utcnow().isoformat()}]))
+        prev = run.summary
+        run.summary = {**prev, "sources": [*prev.get("sources", []), *found.sources], "notes": found.notes, "discovered": prev.get("discovered", 0) + len(fresh), "considered": prev.get("considered", 0) + len(ranked)}
+        return [o.id for o in ranked]
+
+
 async def run_agent(run_id: str, heartbeat=lambda: None) -> None:
     """Execute one run. Each unit of work commits, so refreshing the browser or restarting loses nothing."""
     with session_scope() as db:
@@ -69,49 +116,59 @@ async def run_agent(run_id: str, heartbeat=lambda: None) -> None:
                 run.completed_at = utcnow()
                 return
 
-        # ---------- discover ----------
-        with session_scope() as db:
-            user, run = db.get(User, user_id), db.get(AgentRun, run_id)
-            run.stage, run.progress = "Discovering opportunities", 8
-            db.commit()
-            confirmed_skills = [s.name for s in get_or_create_profile(db, user).skills if s.confirmed][:8]
-            crit = Criteria(keywords=cfg["roles"][:4], skills=confirmed_skills, location=(cfg["locations"] or [""])[0], work_mode=(cfg["work_modes"] or [""])[0], job_type=(cfg["job_types"] or [""])[0],
-                            use_boards=bool(cfg.get("include_saved_sources", True)), use_search=bool(cfg.get("use_search", True)), limit=cfg["max_opportunities"] * 2)
-            found = await discover_jobs(db, user, crit)
-            profile = get_or_create_profile(db, user)
-            ranked = sorted(found.opportunities, key=lambda o: -compute_match(profile, o).score)[: cfg["max_opportunities"]]
-            ids = [o.id for o in ranked]
-            run.summary = {"sources": found.sources, "notes": found.notes, "discovered": len(found.opportunities), "considered": len(ids)}
-            for o in ranked:
-                db.add(AgentRunItem(user_id=user_id, run_id=run_id, opportunity_id=o.id, title=f"{o.role} at {o.company}".strip(), steps=[{"step": "discover", "status": "ok", "detail": f"Found via {o.source_type}", "at": utcnow().isoformat()}]))
-            if not ids:
-                run.status, run.stage, run.progress, run.completed_at = "COMPLETED", "Nothing to process", 100, utcnow()
-                run.summary = {**run.summary, "message": "No opportunities matched. Add employer job boards or adjust your preferences, then run again."}
-                return
+        goal = str(cfg.get("goal") or "")
+        if goal:
+            with session_scope() as db:
+                run = db.get(AgentRun, run_id)
+                run.stage, run.progress = "Planning how to reach your goal", 5
+            plan, by = await make_plan(goal, cfg["roles"], container.get_router(user_id))
+            _apply_plan(run_id, cfg, plan, by, "Plan")
 
         counts = {"prepared": 0, "excluded_risk": 0, "excluded_low_match": 0, "failed": 0, "queued": 0, "needs_input": 0}
-        total = len(ids)
-        for n, oid in enumerate(ids):
-            if _cancelled(run_id):
+        seen: set[str] = set()
+        rounds = 2 if goal else 1
+        for rnd in range(rounds):
+            ids = await _discover(run_id, user_id, cfg, seen, rnd / rounds)
+            seen |= set(ids)
+            total = len(ids)
+            for n, oid in enumerate(ids):
+                if _cancelled(run_id):
+                    return _stop_cancelled(run_id)
+                heartbeat()
+                with session_scope() as db:
+                    user, run = db.get(User, user_id), db.get(AgentRun, run_id)
+                    run.progress = 10 + int(85 * (rnd + n / total) / rounds)
+                    run.stage = f"Processing {n + 1} of {total}" + (f" (search {rnd + 1})" if rnd else "")
+                    db.commit()  # release the write lock before any network call so the API (e.g. Cancel) is never blocked
+                    item = db.scalar(select(AgentRunItem).where(AgentRunItem.run_id == run_id, AgentRunItem.opportunity_id == oid))
+                    opp = db.get(Opportunity, oid)
+                    try:
+                        await _process(db, user, run, item, opp, cfg, counts)
+                    except Exception as e:  # one bad opportunity must not sink the run
+                        log.exception("agent item failed")
+                        item.outcome, item.error = "failed", "Something went wrong while processing this opportunity."
+                        _step(item, "error", "failed", type(e).__name__)
+                        counts["failed"] += 1
+            if rnd + 1 < rounds:
+                if _cancelled(run_id):
+                    return _stop_cancelled(run_id)
+                heartbeat()
                 with session_scope() as db:
                     run = db.get(AgentRun, run_id)
-                    run.status, run.stage, run.completed_at = "CANCELLED", "Cancelled by you. No further actions were taken.", utcnow()
-                return
-            heartbeat()
+                    run.stage = "Deciding what to do next"
+                    results = [{"title": i.title, "outcome": i.outcome, "detail": i.steps[-1]["detail"] if i.steps else ""} for i in db.scalars(select(AgentRunItem).where(AgentRunItem.run_id == run_id))]
+                decision, by = await decide_next(goal, cfg, results, counts["prepared"], container.get_router(user_id))
+                if decision.stop:
+                    _log_decision(run_id, "Done searching", decision.reason, by)
+                    break
+                _apply_plan(run_id, cfg, decision, by, "Changed the plan")
+
+        if not seen:
             with session_scope() as db:
-                user, run = db.get(User, user_id), db.get(AgentRun, run_id)
-                run.progress = 10 + int(85 * n / total)
-                run.stage = f"Processing {n + 1} of {total}"
-                db.commit()  # release the write lock before any network call so the API (e.g. Cancel) is never blocked
-                item = db.scalar(select(AgentRunItem).where(AgentRunItem.run_id == run_id, AgentRunItem.opportunity_id == oid))
-                opp = db.get(Opportunity, oid)
-                try:
-                    await _process(db, user, run, item, opp, cfg, counts)
-                except Exception as e:  # one bad opportunity must not sink the run
-                    log.exception("agent item failed")
-                    item.outcome, item.error = "failed", "Something went wrong while processing this opportunity."
-                    _step(item, "error", "failed", type(e).__name__)
-                    counts["failed"] += 1
+                run = db.get(AgentRun, run_id)
+                run.status, run.stage, run.progress, run.completed_at = "COMPLETED", "Nothing to process", 100, utcnow()
+                run.summary = {**run.summary, "message": "No opportunities matched. Add employer job boards or adjust your preferences, then run again."}
+            return
 
         with session_scope() as db:
             run = db.get(AgentRun, run_id)
@@ -159,7 +216,10 @@ async def _process(db: Session, user: User, run: AgentRun, item: AgentRunItem, o
         _step(item, "eligibility", "needs_input", f"{len(res.eligibility_questions)} question(s) need your confirmation before applying.")
         counts["needs_input"] += 1
     # ----- prepare -----
-    pack = await prepare_pack(db, user, opp, allow_cloud=cloud_allowed(db, user, "profile"))
+    allow = cloud_allowed(db, user, "profile")
+    use_ai = bool(cfg.get("use_ai")) and allow
+    db.commit()
+    pack = await prepare_pack(db, user, opp, use_ai=use_ai, allow_cloud=allow)
     app.resume_version_id, app.cover_letter_id, app.answers = pack["resume_version_id"], pack["cover_letter_id"], pack["answers"]
     app.status = "PREPARATION_READY"
     item.outcome = "prepared"
@@ -170,7 +230,19 @@ async def _process(db: Session, user: User, run: AgentRun, item: AgentRunItem, o
     if cfg.get("prepare_only", True):
         _step(item, "propose", "skipped", "Prepare-only mode: no sends or submissions were proposed.")
         return
-    proposed = propose_actions(db, user, opp, app, run_id=run.id)
+    email = None
+    if cfg.get("goal"):
+        db.commit()
+        contacts = [c for c in await find_hiring_contacts(opp, container.get_fetcher(), container.get_search(user.id)) if c.kind != "unconfirmed"]
+        if contacts:
+            facts = confirmed_facts(get_or_create_profile(db, user))
+            job = {"role": opp.role, "company": opp.company, "recruiter_name": opp.recruiter_name, "required_skills": opp.required_skills, "preferred_skills": opp.preferred_skills, "description": opp.description or opp.raw_text}
+            subject, body, _, by, _ = await compose_application(facts, job, container.get_router(user.id), use_ai=use_ai, allow_cloud=allow)
+            email = {"to": contacts[0].email, "source": contacts[0].source, "subject": subject, "body": body, "by": by}
+            _step(item, "contact", "ok", f"Found {contacts[0].email}. {contacts[0].source}. Email written.")
+        else:
+            _step(item, "contact", "none", "The employer publishes no hiring address, so this one goes through its official application page.")
+    proposed = propose_actions(db, user, opp, app, run_id=run.id, email=email)
     if proposed:
         item.outcome = "awaiting_approval"
         counts["queued"] += len(proposed)

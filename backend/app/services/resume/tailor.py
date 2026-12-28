@@ -26,6 +26,7 @@ class _Rewrite(BaseModel):
         text: str = Field(..., max_length=400)
 
     bullets: list[Item] = Field(default_factory=list)
+    summary: str = Field("", max_length=600)
 
 
 def month_year(d: date | None) -> str:
@@ -156,13 +157,19 @@ async def _ai_polish(content: dict, router: LLMRouter, allow_cloud: bool, allowe
     if not items:
         return "template", []
     listing = "\n".join(f"{bid}: {b['original']}" for bid, b in items)
+    about = "; ".join(x for x in (
+        content["headline"], content["summary"], "Skills: " + ", ".join(s for g in content["skills"] for s in g["items"]),
+        *(f"{e['degree']} {e['field_of_study']} at {e['institution']} {e['years']}" for e in content["education"]),
+        *(f"Project {p['name']}: {', '.join(p['technologies'])}" for p in content["projects"]), *(f"{e['role']} at {e['organisation']}" for e in content["experience"]),
+    ) if x)
     res = await router.generate_json(
         task="tailor_resume",
         system=(
             "You tighten resume bullets. Keep each bullet's facts EXACTLY: do not add numbers, dates, tools, employers or results that are not in the original bullet. "
-            "Only improve clarity, start with a strong verb, and keep it under 25 words. Return every id you were given."
+            "Only improve clarity, start with a strong verb, and keep it under 25 words. Return every id you were given. "
+            "summary: a 2-sentence resume summary for the target role, without 'I', using ONLY the applicant facts given. Name the skills most relevant to the role that the applicant really has."
         ),
-        prompt=f"Target role: {job_title or 'not specified'}\nBullets (id: text):\n{listing}",
+        prompt=f"Target role: {job_title or 'not specified'}\nApplicant facts: {about}\nBullets (id: text):\n{listing}",
         schema=_Rewrite,
         allow_cloud=allow_cloud,
     )
@@ -170,6 +177,14 @@ async def _ai_polish(content: dict, router: LLMRouter, allow_cloud: bool, allowe
         return "template", [res.reason] if res.reason else []
     rewritten = {i.id: i.text.strip() for i in res.value.bullets}  # type: ignore[union-attr]
     warn, changed = [], 0
+    summary = res.value.summary.strip()  # type: ignore[union-attr]
+    if summary:
+        source = f"{about} {listing} {job_title}"
+        probs = [p for sentence in re.split(r"(?<=[.!?])\s+", summary) for p in new_claims(sentence, source, allowed)]
+        if probs:
+            warn.append(f"The AI summary was rejected because it added unsupported detail ({', '.join(probs[:3])}).")
+        else:
+            content["summary"], changed = summary, 1
     for bid, b in items:
         new = rewritten.get(bid)
         if not new or new == b["original"]:

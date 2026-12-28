@@ -57,7 +57,7 @@ describe("AppShell", () => {
     renderWithProviders(<AppShell><p>page body</p></AppShell>);
     await screen.findByText("page body");
     const nav = screen.getAllByRole("navigation", { name: "Main" })[0];
-    for (const name of ["Overview", "Verify opportunity", "Discover jobs", "My profile", "Resume studio", "Recruiter outreach", "Application agent", "Approval queue", "Application tracker", "Settings"]) {
+    for (const name of ["Overview", "Verify opportunity", "Discover jobs", "My profile", "Resume builder", "Recruiter outreach", "AI agent", "Approval queue", "Application tracker", "Settings"]) {
       expect(nav).toHaveTextContent(name);
     }
     expect(nav).toHaveTextContent("2");

@@ -181,8 +181,10 @@ async def test_dns_timeout_is_unknown_not_fail():
 
 async def test_young_domain_is_only_a_concern_signal():
     import json
+    from datetime import datetime, timedelta, timezone
 
-    site = web({"newco.io/": (200, "text/html", html_page("Newco", "Newco is a startup")), "rdap.org/domain/newco.io": (200, "application/rdap+json", json.dumps({"events": [{"eventAction": "registration", "eventDate": "2026-10-20T00:00:00Z"}]}))})
+    registered = (datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%dT00:00:00Z")
+    site = web({"newco.io/": (200, "text/html", html_page("Newco", "Newco is a startup")), "rdap.org/domain/newco.io": (200, "application/rdap+json", json.dumps({"events": [{"eventAction": "registration", "eventDate": registered}]}))})
     o = OpportunityInput(company="Newco", role="Intern", company_domain="newco.io", raw_text="Newco hiring an intern. " * 5)
     rep = await verify_opportunity(o, deps(fetcher=site))
     ident = {c.code: c for c in rep.checks}["EMPLOYER_IDENTITY"]

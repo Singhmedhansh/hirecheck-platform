@@ -8,7 +8,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from ...core.database import get_db
-from ...models import Application, ApplicationEvent, ApprovalItem, Opportunity, ProviderConnection, User
+from ...models import Application, ApplicationEvent, ApprovalItem, CoverLetter, EmailDraft, Opportunity, ProviderConnection, User
 from ...models.base import utcnow
 from ...schemas.common import Message
 from ...services.applications.core import (
@@ -197,11 +197,21 @@ def list_approvals(status: str = "PENDING", user: User = Depends(get_current_use
 
 class ApproveIn(BaseModel):
     acknowledge_risk: bool = False
+    confirmed_accurate: bool = False  # the user has read the email and its attachments
 
 
 @router.post("/approvals/{iid}/approve")
 async def approve(iid: str, body: ApproveIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     item = owned(db, ApprovalItem, iid, user)
+    if body.confirmed_accurate and item.kind == "SEND_EMAIL" and item.status == "PENDING" and item.email_draft_id:
+        from .resumes import approve_letter, export_resume, get_resume, review_resume
+
+        for f in owned(db, EmailDraft, item.email_draft_id, user).attachments or []:
+            if f.get("type") == "resume" and not get_resume(f["id"], user, db)["has_pdf"]:
+                review_resume(f["id"], user, db)
+                export_resume(f["id"], user, db)
+            elif f.get("type") == "cover_letter" and not owned(db, CoverLetter, f["id"], user).pdf_path:
+                approve_letter(f["id"], user, db)
     try:
         item = await execute_approval(db, user, item, acknowledge_risk=body.acknowledge_risk)
     except ExecError as e:

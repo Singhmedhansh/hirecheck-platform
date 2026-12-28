@@ -251,6 +251,8 @@ describe("Approval queue", () => {
     renderWithProviders(<ApprovalsPage />);
     const cards = await screen.findAllByRole("heading", { level: 2 });
     expect(cards).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Approve and send" })).toBeDisabled(); // until the user confirms the content
+    await userEvent.click(screen.getByRole("checkbox", { name: /everything in them is true/ }));
     await userEvent.click(screen.getByRole("button", { name: "Approve and send" }));
     await waitFor(() => expect(m.sent("POST", /approve/)).toHaveLength(1));
     expect(m.sent("POST", /approve/)[0].url).toContain("/approvals/a1/approve");

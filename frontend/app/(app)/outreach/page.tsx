@@ -75,7 +75,7 @@ function Outreach() {
                 <div className="sm:col-span-2">
                   <p className="mb-1.5 flex items-center gap-1.5 text-[13.5px] font-medium"><Paperclip className="size-4" aria-hidden /> Attachments</p>
                   {exportedResumes.length + exportedLetters.length === 0 ? (
-                    <p className="text-[13.5px] text-steel">No exported documents for this role yet. <Link className="text-blue underline" href={`/resume-studio?opportunity=${oppId}`}>Review and export a resume in Resume studio</Link>.</p>
+                    <p className="text-[13.5px] text-steel">No exported documents for this role yet. <Link className="text-blue underline" href={`/resume-studio?opportunity=${oppId}`}>Review and export a resume in Resume builder</Link>.</p>
                   ) : (
                     <div className="space-y-1.5">
                       {exportedResumes.map((r) => <Checkbox key={r.id} checked={!!att[r.id]} onChange={(v) => setAtt({ ...att, [r.id]: v })} label={`Resume version ${r.version} (PDF)`} />)}

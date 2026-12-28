@@ -1,16 +1,18 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, CircleDashed, Loader2, Play, Square, XCircle } from "lucide-react";
+import { CheckCircle2, CircleDashed, Loader2, Play, Sparkles, Square, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { AiToggle } from "@/components/AiToggle";
 import { useToast } from "@/components/Providers";
-import { Badge, Button, Card, Checkbox, EmptyState, ErrorState, Field, Input, ListInput, LoadingBlock, Meter, Notice, PageHeader, SectionTitle } from "@/components/ui";
+import { Badge, Button, Card, Checkbox, EmptyState, ErrorState, Field, Input, ListInput, LoadingBlock, Meter, Notice, PageHeader, SectionTitle, Textarea } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
-import type { AgentItem, AgentRun, AgentSettings, Settings } from "@/lib/types";
+import type { AgentDecision, AgentItem, AgentRun, AgentSettings, Settings } from "@/lib/types";
 import { fmtDate, pretty, statusTone, timeAgo } from "@/lib/utils";
 
 const ACTIVE = ["PENDING", "RUNNING"];
+const EXAMPLES = ["Find software engineer internships in Bengaluru", "Find data analyst roles for a fresher in India", "Look for backend roles at Stripe, Groww or Razorpay"];
 
 export default function AgentPage() {
   const qc = useQueryClient();
@@ -24,8 +26,10 @@ export default function AgentPage() {
   const latest = (runs.data ?? [])[0];
   const active = latest && ACTIVE.includes(latest.status) ? latest : undefined;
 
+  const [goal, setGoal] = useState("");
+  const [useAi, setUseAi] = useState(false);
   const start = useMutation({
-    mutationFn: () => api.post<AgentRun>("/agent/runs", {}),
+    mutationFn: (body: { goal?: string; use_ai?: boolean }) => api.post<AgentRun>("/agent/runs", body),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["agent-runs"] }); toast.success("Agent run started."); },
     onError: (e) => toast.error(errorText(e)),
   });
@@ -37,25 +41,31 @@ export default function AgentPage() {
 
   return (
     <>
-      <PageHeader title="Application agent" desc="The agent discovers roles, verifies each one, matches it to your profile and prepares an application pack. It never sends or submits anything on its own: every external action waits in your approval queue." />
+      <PageHeader title="AI agent" desc="Give the agent a goal. It plans the search, checks each job for fraud, matches it to your profile, tailors your resume and writes the application. Every send waits for your approval." />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-5">
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-[18px] font-semibold">Run the agent</h2>
-                <p className="text-[14px] text-steel">Uses your profile preferences and the settings on the right.</p>
-              </div>
-              {active ? (
-                <Button variant="secondary" onClick={() => cancel.mutate(active.id)} loading={cancel.isPending}><Square className="size-4" aria-hidden /> Cancel run</Button>
-              ) : (
-                <Button onClick={() => start.mutate()} loading={start.isPending}><Play className="size-4" aria-hidden /> Start agent run</Button>
-              )}
+              <h2 className="text-[18px] font-semibold">What should the agent do?</h2>
+              {active && <Button variant="secondary" onClick={() => cancel.mutate(active.id)} loading={cancel.isPending}><Square className="size-4" aria-hidden /> Cancel run</Button>}
             </div>
+            {!active && (
+              <form className="mt-3 space-y-4" onSubmit={(e) => { e.preventDefault(); start.mutate({ goal: goal.trim(), use_ai: useAi }); }}>
+                <Field label="Your goal" hint="Say the role, place and any employers you like. The AI reads this text to plan the search.">
+                  <Textarea value={goal} onChange={(e) => setGoal(e.target.value)} maxLength={400} className="min-h-20" placeholder={EXAMPLES[0]} />
+                </Field>
+                <div className="flex flex-wrap gap-2">{EXAMPLES.map((x) => <Button key={x} type="button" size="sm" variant="secondary" className="h-auto py-1.5 text-left whitespace-normal" onClick={() => setGoal(x)}>{x}</Button>)}</div>
+                <AiToggle checked={useAi} onChange={setUseAi} what="Tailor resumes and write emails with AI" />
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" loading={start.isPending} disabled={goal.trim().length < 5}><Sparkles className="size-4" aria-hidden /> Start the agent</Button>
+                  <Button type="button" variant="ghost" onClick={() => start.mutate({})} disabled={start.isPending}><Play className="size-4" aria-hidden /> Start agent run with my saved settings</Button>
+                </div>
+              </form>
+            )}
           </Card>
 
           {runs.isPending ? <LoadingBlock rows={3} /> : runs.isError ? <ErrorState message={errorText(runs.error)} onRetry={() => runs.refetch()} /> : !latest ? (
-            <EmptyState title="No runs yet" body="Add employer job boards on the Discover page and complete your profile, then start a run. Each step will appear here as it happens." icon={<CircleDashed className="size-5" />} />
+            <EmptyState title="No runs yet" body="Type a goal and start. Every decision and step appears here as it happens." icon={<CircleDashed className="size-5" />} />
           ) : <RunView key={latest.id} id={latest.id} />}
 
           {(runs.data ?? []).length > 1 && (
@@ -114,6 +124,21 @@ function RunView({ id }: { id: string }) {
       )}
       {r.status === "AWAITING_APPROVAL" && <div className="mt-4"><Link href="/approvals" className="inline-flex h-10 items-center rounded-lg bg-ink px-4 text-sm font-medium text-white hover:bg-[#1b2c45]">Review what was prepared</Link></div>}
 
+      {typeof r.settings?.goal === "string" && r.settings.goal && <p className="mt-4 text-[14.5px]"><b>Goal:</b> {r.settings.goal}</p>}
+      {Array.isArray(s?.decisions) && (
+        <div className="mt-4">
+          <p className="mb-2 text-[14px] font-semibold">What the agent decided</p>
+          <ol className="space-y-2">
+            {(s.decisions as unknown as AgentDecision[]).map((d) => (
+              <li key={d.at} className="rounded-lg border border-line p-3 text-[14px]">
+                <p className="flex flex-wrap items-center gap-2 font-medium">{d.title} <Badge tone={d.by.startsWith("ai:") ? "blue" : "neutral"}>{d.by.startsWith("ai:") ? "Decided by AI" : "Built-in rule"}</Badge></p>
+                <p className="mt-1 text-steel">{d.text}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
       {(r.items ?? []).length > 0 && (
         <div className="mt-6">
           <p className="mb-2 text-[14px] font-semibold">Per opportunity</p>
@@ -122,7 +147,7 @@ function RunView({ id }: { id: string }) {
       )}
       {Array.isArray(s?.sources) && (s.sources as unknown as { source: string; status: string; message: string }[]).length > 0 && (
         <details className="mt-5 text-[13.5px]"><summary className="cursor-pointer font-medium">Sources read</summary>
-          <ul className="mt-2 space-y-1 text-steel">{(s.sources as unknown as { source: string; status: string; message: string }[]).map((x) => <li key={x.source}><b className="text-ink">{x.source}</b>: {x.message}</li>)}</ul>
+          <ul className="mt-2 space-y-1 text-steel">{(s.sources as unknown as { source: string; status: string; message: string }[]).map((x, n) => <li key={n}><b className="text-ink">{x.source}</b>: {x.message}</li>)}</ul>
         </details>
       )}
     </Card>

@@ -33,12 +33,13 @@ function ApprovalCard({ a }: { a: Approval }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [risk, setRisk] = useState(false);
+  const [accurate, setAccurate] = useState(false);
   const [blocked, setBlocked] = useState("");
   const refresh = () => { qc.invalidateQueries({ queryKey: ["approvals"] }); qc.invalidateQueries({ queryKey: keys.applications }); qc.invalidateQueries({ queryKey: ["drafts"] }); };
   const p = a.payload as Record<string, unknown>;
 
   const approve = useMutation({
-    mutationFn: () => api.post<Approval>(`/approvals/${a.id}/approve`, { acknowledge_risk: risk }),
+    mutationFn: () => api.post<Approval>(`/approvals/${a.id}/approve`, { acknowledge_risk: risk, confirmed_accurate: accurate }),
     onSuccess: (r) => {
       refresh();
       if (r.status === "EXECUTED") {
@@ -71,7 +72,8 @@ function ApprovalCard({ a }: { a: Approval }) {
           <>
             <Row k="To" v={String(p.to ?? "")} /> <Row k="Address source" v={String(p.source ?? "")} /> <Row k="Subject" v={String(p.subject ?? "")} />
             <Row k="Attachments" v={((p.attachments as string[]) ?? []).join(", ") || "None"} />
-            <details className="mt-1"><summary className="cursor-pointer text-[13.5px] font-medium text-blue">Read the message</summary><pre className="mt-2 max-h-72 overflow-auto rounded-lg bg-neutral-soft p-3 font-sans text-[13.5px] whitespace-pre-wrap">{String(p.body ?? "")}</pre></details>
+            {typeof p.resume_id === "string" && p.resume_id && <Row k="Resume" v={<Link className="text-blue underline" href={`/resume-studio?opportunity=${a.opportunity_id}&resume=${p.resume_id}`}>Read the attached resume</Link>} />}
+            <details className="mt-1" open={a.status === "PENDING"}><summary className="cursor-pointer text-[13.5px] font-medium text-blue">Read the message</summary><pre className="mt-2 max-h-72 overflow-auto rounded-lg bg-neutral-soft p-3 font-sans text-[13.5px] whitespace-pre-wrap">{String(p.body ?? "")}</pre></details>
           </>
         )}
         {a.kind === "OPEN_HANDOFF" && (
@@ -93,8 +95,9 @@ function ApprovalCard({ a }: { a: Approval }) {
         <div className="mt-5 space-y-3">
           {blocked && <Notice kind="warn" title="Held back">{blocked}</Notice>}
           {blocked && /risk|evidence|concerns|verification/i.test(blocked) && <Checkbox checked={risk} onChange={setRisk} label="I have read the verification report and I understand the risk. Proceed with this one action." />}
+          {a.kind === "SEND_EMAIL" && <Checkbox checked={accurate} onChange={setAccurate} label="I have read this email and its attachments, and everything in them is true." />}
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => approve.mutate()} loading={approve.isPending} disabled={!!blocked && !risk && /risk|evidence|concerns|verification/i.test(blocked)}>
+            <Button onClick={() => approve.mutate()} loading={approve.isPending} disabled={(a.kind === "SEND_EMAIL" && !accurate) || !!blocked && !risk && /risk|evidence|concerns|verification/i.test(blocked)}>
               {a.kind === "SEND_EMAIL" ? "Approve and send" : a.kind === "OPEN_HANDOFF" ? "Approve and open the official page" : "Approve and submit"}
             </Button>
             <Button variant="secondary" onClick={() => reject.mutate()} loading={reject.isPending}>Reject</Button>

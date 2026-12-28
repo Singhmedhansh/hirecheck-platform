@@ -16,7 +16,7 @@ from ...models.base import utcnow
 from ...providers.email.base import SmtpProvider, email_from_id_token, google_auth_url, google_exchange_code, mailto_url, pkce_pair
 from ...schemas.common import Message
 from ...services import container
-from ...services.outreach.drafts import TONES, ai_text, application_email, email_template, split_subject
+from ...services.outreach.drafts import TONES, ai_text, compose_application, email_template, split_subject
 from ...services.applications.core import event, get_or_create_application, refresh_scores
 from ...services.outreach.contacts import as_dicts, find_hiring_contacts
 from ...services.outreach.sender import EDITABLE, SendError, build_provider, daily_limit, get_connection, platform_sender_ready, save_connection, send_draft, sent_today, validate_recipient
@@ -161,6 +161,7 @@ async def approve_and_send(did: str, body: SendIn, user: User = Depends(get_curr
 # ===================== apply by email =====================
 class PrepareIn(BaseModel):
     opportunity_id: str
+    use_ai: bool = False
 
 
 @router.post("/applications/prepare", status_code=201, dependencies=[Depends(rate_limit("email_apply", 10))])
@@ -173,13 +174,13 @@ async def prepare_application(body: PrepareIn, user: User = Depends(get_current_
     db.commit()  # never hold a write lock across a network call
     contacts = as_dicts(await find_hiring_contacts(opp, container.get_fetcher(), container.get_search(user.id)))
     best = next((c for c in contacts if c["kind"] != "unconfirmed"), None)  # an unconfirmed address is the user's call
-    resume = await generate_resume(GenerateIn(opportunity_id=opp.id), user, db)
-    subject, text, skills = application_email(facts, job_dict(opp))
-    d = EmailDraft(user_id=user.id, opportunity_id=opp.id, recipient=best["email"] if best else "", recipient_source=best["source"] if best else "", subject=subject, body=text, attachments=[{"type": "resume", "id": resume["id"]}])
+    resume = await generate_resume(GenerateIn(opportunity_id=opp.id, use_ai=body.use_ai), user, db)
+    subject, text, skills, by, warnings = await compose_application(facts, job_dict(opp), container.get_router(user.id), use_ai=body.use_ai, allow_cloud=cloud_allowed(db, user, "profile"))
+    d = EmailDraft(user_id=user.id, opportunity_id=opp.id, recipient=best["email"] if best else "", recipient_source=best["source"] if best else "", subject=subject, body=text, generated_by=by, attachments=[{"type": "resume", "id": resume["id"]}])
     db.add(d)
     db.commit()
     sender, provider = build_provider(db, user)
-    return {"draft": draft_out(d), "resume": resume, "contacts": contacts, "skills": skills, "sender": sender, "sender_address": getattr(provider, "address", "") if sender == "resend" else ""}
+    return {"draft": draft_out(d), "warnings": warnings, "resume": resume, "contacts": contacts, "skills": skills, "sender": sender, "sender_address": getattr(provider, "address", "") if sender == "resend" else ""}
 
 
 class SendApplicationIn(BaseModel):

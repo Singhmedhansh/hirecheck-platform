@@ -13,9 +13,9 @@ import { fmtDate, pretty, normalizeVerdict, timeAgo, verdictTone } from "@/lib/u
 const TILES = [
   { href: "/verify", title: "Verify opportunities", body: "Check a job or internship’s credibility.", Icon: ShieldCheck },
   { href: "/discover", title: "Discover jobs", body: "Find roles that fit your profile.", Icon: Search },
-  { href: "/resume-studio", title: "Resume studio", body: "Tailor a truthful resume and letter.", Icon: FileText },
-  { href: "/outreach", title: "Recruiter outreach", body: "Draft a personal email for approval.", Icon: Mail },
-  { href: "/agent", title: "Application agent", body: "Discover, match and prepare applications.", Icon: Sparkles },
+  { href: "/resume-studio", title: "Resume builder", body: "A truthful resume, personalised for each job.", Icon: FileText },
+  { href: "/apply", title: "Apply by email", body: "Send a tailored application you approve.", Icon: Mail },
+  { href: "/agent", title: "AI agent", body: "Give it a goal; it finds, checks and prepares.", Icon: Sparkles },
   { href: "/applications", title: "Application tracker", body: "Monitor applications and follow-ups.", Icon: Briefcase },
 ];
 

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FileCheck2, Sparkles } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { AiToggle } from "@/components/AiToggle";
 import { useToast } from "@/components/Providers";
 import { Badge, Button, Card, Checkbox, EmptyState, ErrorState, Field, LoadingBlock, Notice, PageHeader, SectionTitle, Select, Textarea } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
@@ -41,7 +42,7 @@ function Studio() {
 
   return (
     <>
-      <PageHeader title="Resume studio" desc="Create a resume and cover letter for a specific role using only facts you have confirmed. Nothing is added that is not in your profile." />
+      <PageHeader title="Resume builder" desc="Build a personalised resume and cover letter for a specific role using only facts you have confirmed. Nothing is added that is not in your profile." />
       <Card className="mb-6">
         <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
           <Field label="Tailor for">
@@ -52,7 +53,7 @@ function Studio() {
           </Field>
           <Button onClick={() => gen.mutate()} loading={gen.isPending}><Sparkles className="size-4" aria-hidden /> Generate draft</Button>
         </div>
-        <div className="mt-3"><Checkbox checked={useAi} onChange={setUseAi} label={<span>Ask AI to tighten the wording <span className="text-steel">(only if cloud AI is enabled and you consented in Settings; any rewrite that adds a number, date or skill is rejected)</span></span>} /></div>
+        <div className="mt-3"><AiToggle checked={useAi} onChange={setUseAi} what="Personalise with AI: a summary for this role and sharper bullet points" /></div>
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
@@ -87,6 +88,7 @@ function ResumeView({ id }: { id: string }) {
   const qc = useQueryClient();
   const toast = useToast();
   const q = useQuery({ queryKey: ["resume", id], queryFn: () => api.get<Resume>(`/resumes/${id}`) });
+  const opps = useOpportunities();
   const [content, setContent] = useState<ResumeContent | null>(null);
   const [ack, setAck] = useState(false);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["resume", id] }); qc.invalidateQueries({ queryKey: ["resumes"] }); };
@@ -99,6 +101,10 @@ function ResumeView({ id }: { id: string }) {
   if (q.isError || !q.data?.content) return <ErrorState message={errorText(q.error)} onRetry={() => q.refetch()} />;
   const r = q.data;
   const c = content ?? r.content!;
+  const opp = (opps.data ?? []).find((o) => o.id === r.opportunity_id);
+  const have = new Set([...c.skills.flatMap((g) => g.items), ...c.projects.flatMap((p) => p.technologies)].map((s) => s.toLowerCase()));
+  const asked = opp ? [...new Set([...opp.required_skills, ...opp.preferred_skills])] : [];
+  const matched = asked.filter((s) => have.has(s.toLowerCase()));
   const edit = (patch: Partial<ResumeContent>) => setContent({ ...c, ...patch });
   const setBullet = (sec: "experience" | "projects", i: number, j: number, text: string) =>
     edit({ [sec]: c[sec].map((e, a) => (a === i ? { ...e, bullets: e.bullets.map((b, bi) => (bi === j ? { ...b, text } : b)) } : e)) } as Partial<ResumeContent>);
@@ -106,6 +112,12 @@ function ResumeView({ id }: { id: string }) {
   return (
     <div className="space-y-5">
       {r.warnings.length > 0 && <Notice kind="warn" title="Read before using">{<ul className="list-disc pl-5">{r.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}</Notice>}
+      {asked.length > 0 && (
+        <Card>
+          <SectionTitle hint="Skills named in the job ad, compared with this resume. Missing ones are shown to you and never added.">Fit for this job: {matched.length} of {asked.length} skills</SectionTitle>
+          <div className="flex flex-wrap gap-1.5">{asked.map((s) => <Badge key={s} tone={matched.includes(s) ? "good" : "neutral"}>{matched.includes(s) ? "Has" : "Missing"}: {s}</Badge>)}</div>
+        </Card>
+      )}
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

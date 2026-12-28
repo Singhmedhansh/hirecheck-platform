@@ -5,6 +5,7 @@ import { CheckCircle2, Paperclip, Send, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { AiToggle } from "@/components/AiToggle";
 import { useToast } from "@/components/Providers";
 import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, LoadingBlock, Notice, PageHeader, SectionTitle, Select, Textarea } from "@/components/ui";
 import { ApiError, api, errorText } from "@/lib/api";
@@ -25,10 +26,11 @@ function Apply() {
   const oppId = useSearchParams().get("opportunity") ?? "";
   const opps = useOpportunities();
   const toast = useToast();
+  const [useAi, setUseAi] = useState(false);
   const [prepared, setPrepared] = useState<PreparedApplication | null>(null);
   const opp = (opps.data ?? []).find((o) => o.id === oppId);
   const prepare = useMutation({
-    mutationFn: () => api.post<PreparedApplication>("/outreach/applications/prepare", { opportunity_id: oppId }),
+    mutationFn: () => api.post<PreparedApplication>("/outreach/applications/prepare", { opportunity_id: oppId, use_ai: useAi }),
     onSuccess: setPrepared,
     onError: (e) => toast.error(errorText(e)),
   });
@@ -48,6 +50,7 @@ function Apply() {
             </Field>
             <Button onClick={() => prepare.mutate()} loading={prepare.isPending} disabled={!oppId}><Sparkles className="size-4" aria-hidden /> {prepared ? "Prepare again" : "Prepare my application"}</Button>
           </div>
+          <div className="mt-4"><AiToggle checked={useAi} onChange={setUseAi} what="Write the email and tailor the resume with AI" /></div>
           {opp && (
             <p className="mt-3 flex flex-wrap items-center gap-2 text-[14px] text-steel">
               {opp.latest ? <>Verification: <Badge tone={verdictTone(opp.latest.verdict, opp.latest.risk_level)}>{normalizeVerdict(opp.latest.verdict)}</Badge></> : <>This job has not been verified. <Link className="text-blue underline" href={`/verify?opportunity=${opp.id}`}>Verify it first</Link></>}
@@ -125,8 +128,9 @@ function Review({ p }: { p: PreparedApplication }) {
       </Card>
 
       <Card>
-        <SectionTitle hint="Written from your confirmed profile. Edit anything.">3. Your email</SectionTitle>
+        <SectionTitle hint={p.draft.generated_by.startsWith("ai:") ? "Written by AI for this job and checked against your profile. Read it and edit anything." : "Written from your confirmed profile. Edit anything."}>3. Your email</SectionTitle>
         {p.skills.length > 0 && <p className="mb-3 flex flex-wrap items-center gap-1.5 text-[13.5px] text-steel">Skills highlighted: {p.skills.map((s) => <Badge key={s} tone="good">{s}</Badge>)}</p>}
+        {(p.warnings ?? []).length > 0 && <div className="mb-3"><Notice kind="warn">{p.warnings!.join(" ")}</Notice></div>}
         <div className="grid gap-4">
           <Field label="Subject"><Input value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
           <Field label="Message"><Textarea value={body} onChange={(e) => setBody(e.target.value)} className="min-h-80" /></Field>

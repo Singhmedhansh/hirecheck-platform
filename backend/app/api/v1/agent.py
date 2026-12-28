@@ -28,13 +28,20 @@ def run_out(r: AgentRun, items: list[AgentRunItem] | None = None) -> dict:
 class RunIn(BaseModel):
     prepare_only: bool | None = None
     max_opportunities: int | None = Field(None, ge=1, le=25)
+    goal: str | None = Field(None, max_length=400)
+    use_ai: bool | None = None  # AI wording for the resume and email; also needs the user's consent
 
 
 @router.post("/runs", status_code=201, dependencies=[Depends(rate_limit("agent_run", 6))])
 def start_run(body: RunIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if db.scalar(select(AgentRun.id).where(AgentRun.user_id == user.id, AgentRun.status.in_(ACTIVE))):
         raise HTTPException(409, "An agent run is already in progress. Wait for it to finish or cancel it.")
-    cfg = run_settings(db, user, {k: v for k, v in body.model_dump().items() if v is not None})
+    over = {k: v for k, v in body.model_dump().items() if v is not None}
+    over["goal"] = (body.goal or "").strip()
+    if over["goal"]:
+        # With a goal the agent plans its own search and carries each match through to a proposal. Sending still needs approval.
+        over = {"prepare_only": False, "use_search": False, "max_opportunities": 5, **over}
+    cfg = run_settings(db, user, over)
     run = AgentRun(user_id=user.id, status="PENDING", settings=cfg, stage="Queued")
     db.add(run)
     db.flush()

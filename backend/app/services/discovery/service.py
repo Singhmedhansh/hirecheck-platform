@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -35,6 +36,7 @@ class Criteria:
     use_boards: bool = True
     use_search: bool = True
     limit: int = 20
+    extra_boards: list[tuple[str, str, str]] = field(default_factory=list)  # (kind, token, label) read for this search only
 
 
 @dataclass
@@ -61,6 +63,8 @@ def _loc_ok(p: JobPosting, c: Criteria) -> bool:
         return True
     want = c.location.lower()
     have = f"{p.location} {p.workplace}".lower()
+    for old, new in (("bangalore", "bengaluru"), ("gurgaon", "gurugram"), ("bombay", "mumbai")):  # one city, two spellings
+        want, have = want.replace(old, new), have.replace(old, new)
     return want in have or "remote" in have and c.work_mode == "remote" or not p.location
 
 
@@ -103,7 +107,9 @@ async def discover_jobs(db: Session, user: User, c: Criteria) -> DiscoveryResult
         res.new_count += int(new)
 
     if c.use_boards:
-        sources = db.scalars(select(DiscoverySource).where(DiscoverySource.user_id == user.id)).all()
+        sources: list = list(db.scalars(select(DiscoverySource).where(DiscoverySource.user_id == user.id)).all())
+        saved = {(s.kind, s.token) for s in sources}
+        sources += [SimpleNamespace(kind=k, token=t, label=lab) for k, t, lab in c.extra_boards if (k, t) not in saved]
         if not sources:
             res.notes.append("No employer job boards are saved yet. Add a Greenhouse board token or Lever site name to read an employer's published jobs.")
         for s in sources:

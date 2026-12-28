@@ -27,7 +27,7 @@ router = APIRouter(tags=["resumes"])
 def job_dict(o: Opportunity | None) -> dict:
     if o is None:
         return {}
-    return {"role": o.role, "company": o.company, "required_skills": o.required_skills, "preferred_skills": o.preferred_skills, "recruiter_name": o.recruiter_name, "location": o.location}
+    return {"role": o.role, "company": o.company, "required_skills": o.required_skills, "preferred_skills": o.preferred_skills, "recruiter_name": o.recruiter_name, "location": o.location, "description": o.description or o.raw_text}
 
 
 def _resume_out(r: ResumeVersion, with_content: bool = True) -> dict:

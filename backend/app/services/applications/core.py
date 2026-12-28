@@ -137,7 +137,7 @@ def authorised_connector(db: Session, user: User, opp: Opportunity) -> tuple[str
     return provider, {**sec, "board": board, "job_id": jid}
 
 
-def propose_actions(db: Session, user: User, opp: Opportunity, app: Application, *, run_id: str | None = None) -> list[ApprovalItem]:
+def propose_actions(db: Session, user: User, opp: Opportunity, app: Application, *, run_id: str | None = None, email: dict | None = None) -> list[ApprovalItem]:
     """Queue the external actions for the user's approval. Never executes anything."""
     items: list[ApprovalItem] = []
     existing = {(i.kind) for i in db.scalars(select(ApprovalItem).where(ApprovalItem.user_id == user.id, ApprovalItem.application_id == app.id, ApprovalItem.status == "PENDING"))}
@@ -145,15 +145,18 @@ def propose_actions(db: Session, user: User, opp: Opportunity, app: Application,
     letter = db.get(CoverLetter, app.cover_letter_id) if app.cover_letter_id else None
     files = [f for f in ({"type": "resume", "id": resume.id} if resume else None, {"type": "cover_letter", "id": letter.id} if letter else None) if f]
 
-    if opp.recruiter_email and "SEND_EMAIL" not in existing and not gate_reason(db, user, opp):
+    to, source = (email["to"], email["source"]) if email else (opp.recruiter_email, "Recruiter address stated in the job listing")
+    if to and "SEND_EMAIL" not in existing and not gate_reason(db, user, opp):
         facts = confirmed_facts(get_or_create_profile(db, user))
         subj, body = email_template(facts, {"role": opp.role, "company": opp.company, "recruiter_name": opp.recruiter_name, "required_skills": opp.required_skills, "preferred_skills": opp.preferred_skills}, "professional")
-        d = EmailDraft(user_id=user.id, opportunity_id=opp.id, recipient=opp.recruiter_email, recipient_source="Recruiter address stated in the job listing", subject=subj, body=body, attachments=files)
+        if email:
+            subj, body = email["subject"], email["body"]
+        d = EmailDraft(user_id=user.id, opportunity_id=opp.id, recipient=to, recipient_source=source, subject=subj, body=body, attachments=files, generated_by=email["by"] if email else "template")
         db.add(d)
         db.flush()
         app.email_draft_id = d.id
-        it = ApprovalItem(user_id=user.id, kind="SEND_EMAIL", title=f"Email {opp.recruiter_email} about {opp.role} at {opp.company}", agent_run_id=run_id, opportunity_id=opp.id, application_id=app.id, email_draft_id=d.id,
-                          payload={"to": d.recipient, "source": d.recipient_source, "subject": d.subject, "body": d.body, "attachments": ["Resume (PDF)", "Cover letter (PDF)"][: len(files)], "note": "Attachments are included only after you review and export them."})
+        it = ApprovalItem(user_id=user.id, kind="SEND_EMAIL", title=f"Email {to} about {opp.role} at {opp.company}", agent_run_id=run_id, opportunity_id=opp.id, application_id=app.id, email_draft_id=d.id,
+                          payload={"to": d.recipient, "source": d.recipient_source, "subject": d.subject, "body": d.body, "attachments": ["Resume (PDF)", "Cover letter (PDF)"][: len(files)], "resume_id": resume.id if resume else "", "written_by": d.generated_by, "note": "Your resume and cover letter are attached once you confirm they are accurate."})
         db.add(it)
         items.append(it)
     if "SUBMIT_APPLICATION" not in existing and "OPEN_HANDOFF" not in existing:
@@ -213,6 +216,8 @@ async def execute_approval(db: Session, user: User, item: ApprovalItem, *, ackno
             item.result = {"email_status": draft.status, "error": draft.error}
             if app:
                 event(db, user.id, app.id, "email_" + draft.status.lower(), draft.error or f"To {draft.recipient}", "user")
+                if draft.status == "SENT":
+                    app.status, app.submission_mode, app.applied_at = "EMAILED", "email", draft.sent_at
         elif item.kind == "OPEN_HANDOFF":
             assert app is not None
             app.status, app.submission_mode = "HANDOFF_READY", "handoff"
